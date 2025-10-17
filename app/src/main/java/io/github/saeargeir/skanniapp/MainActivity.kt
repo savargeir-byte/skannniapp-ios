@@ -20,7 +20,7 @@ import com.google.firebase.auth.FirebaseAuth
 import io.github.saeargeir.skanniapp.firebase.FirebaseAuthService
 import io.github.saeargeir.skanniapp.ui.auth.AuthScreen
 import io.github.saeargeir.skanniapp.ui.theme.SkanniAppTheme
-import io.github.saeargeir.skanniapp.ui.scanner.EnhancedInvoiceScannerScreen
+import io.github.saeargeir.skanniapp.ui.scanner.InvoiceScannerScreen
 import io.github.saeargeir.skanniapp.ui.settings.SettingsScreen
 import io.github.saeargeir.skanniapp.utils.CsvExporter
 import io.github.saeargeir.skanniapp.utils.IcelandicInvoiceParser
@@ -120,9 +120,14 @@ class MainActivity : ComponentActivity() {
                 onClose = { showBatchScanner = false }
             )
         } else if (showScanner) {
-            EnhancedInvoiceScannerScreen(
+            InvoiceScannerScreen(
                 onClose = { showScanner = false },
                 onResult = { scannedText, imageUri ->
+                    // Fara STRAX á forsíðu eftir að mynd er tekin
+                    showScanner = false
+                    navScreen = "home"
+                    autoStartScan = true  // Triggera græna hringinn
+                    
                     // Vista reikninginn í bakgrunni
                     lifecycleScope.launch {
                         val parsedInvoice = IcelandicInvoiceParser.parseInvoiceText(scannedText)
@@ -148,11 +153,6 @@ class MainActivity : ComponentActivity() {
                         if (auth?.currentUser != null) {
                             firebaseDataService.saveInvoice(correctedInvoice)
                         }
-                        
-                        // Fara á forsíðu með sjálfvirku skanni
-                        showScanner = false
-                        navScreen = "home"
-                        autoStartScan = true  // Byrja sjálfkrafa næsta skann
                     }
                 }
             )
