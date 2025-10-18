@@ -256,6 +256,18 @@ object IcelandicInvoiceParser {
                 val amountStr = matcher.group(1)
                 if (amountStr != null) {
                     Log.d(TAG, "   Pattern $index MATCHED: '$amountStr' (pattern: ${pattern.pattern()})")
+                    
+                    // SKIP DISCOUNT LINES - check if this amount is part of a discount line
+                    val matchStart = matcher.start()
+                    val lineStart = text.lastIndexOf('\n', matchStart).let { if (it == -1) 0 else it + 1 }
+                    val lineEnd = text.indexOf('\n', matchStart).let { if (it == -1) text.length else it }
+                    val fullLine = text.substring(lineStart, lineEnd).lowercase()
+                    
+                    if (isDiscountLine(fullLine)) {
+                        Log.d(TAG, "     ⚠️ SKIPPED - Discount line detected: '$fullLine'")
+                        continue
+                    }
+                    
                     val parsed = parseIcelandicNumber(amountStr)
                     if (parsed != null && parsed > 0) {
                         Log.d(TAG, "     ✅ Parsed as: $parsed kr")
@@ -288,6 +300,16 @@ object IcelandicInvoiceParser {
                 val contextLines = (maxOf(0, lineIndex-2)..minOf(textLines.size-1, lineIndex+2))
                 val contextText = contextLines.map { i -> "$i:${textLines[i]}" }.joinToString(" | ")
                 Log.d(TAG, "   Context: $contextText")
+                
+                // SKIP if context contains discount keywords
+                val hasDiscountContext = contextLines.any { i -> 
+                    isDiscountLine(textLines[i].lowercase())
+                }
+                
+                if (hasDiscountContext) {
+                    Log.d(TAG, "   ⚠️ SKIPPED - Discount context detected")
+                    continue
+                }
                 
                 val hasContext = contextLines.any { i -> 
                     val contextLine = textLines[i].lowercase()
@@ -327,6 +349,23 @@ object IcelandicInvoiceParser {
         Log.d(TAG, "Selected amount: $result kr")
         
         return result
+    }
+    
+    /**
+     * Detect if a line contains discount keywords
+     */
+    private fun isDiscountLine(line: String): Boolean {
+        val lower = line.lowercase()
+        return lower.contains("afsláttur") ||
+               lower.contains("afslattur") ||
+               lower.contains("discount") ||
+               lower.contains("rabatt") ||
+               lower.contains("frádráttur") ||
+               lower.contains("fradrattur") ||
+               lower.contains("sparnaður") ||
+               lower.contains("sparnadur") ||
+               lower.contains("rebate") ||
+               lower.contains("saving")
     }
     
     /**
