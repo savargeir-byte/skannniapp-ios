@@ -92,7 +92,6 @@ class MainActivity : ComponentActivity() {
         var showAuth by remember { mutableStateOf(false) }
         var navScreen by remember { mutableStateOf("home") }
         var showScanner by remember { mutableStateOf(false) }
-        var showBatchScanner by remember { mutableStateOf(false) }
         var showAbout by remember { mutableStateOf(false) }  // Nýtt fyrir Um forritið
         var showHelp by remember { mutableStateOf(false) }  // Nýtt fyrir Hjálp
     var autoStartScan by remember { mutableStateOf(false) }  // Nýtt fyrir sjálfvirkt skann
@@ -101,7 +100,6 @@ class MainActivity : ComponentActivity() {
         var currentInvoice by remember { mutableStateOf<io.github.saeargeir.skanniapp.model.InvoiceRecord?>(null) }
         var selectedMonth by remember { mutableStateOf(java.time.YearMonth.now()) }
         var notes by remember { mutableStateOf(invoiceStore.loadAll()) }
-        var currentBatchData by remember { mutableStateOf<io.github.saeargeir.skanniapp.data.BatchScanData?>(null) }
         val currentUser = auth?.currentUser
 
         // Function to save notes and update state
@@ -147,15 +145,6 @@ class MainActivity : ComponentActivity() {
         } else if (showHelp) {
             io.github.saeargeir.skanniapp.ui.HelpScreen(
                 onBack = { showHelp = false }
-            )
-        } else if (showBatchScanner) {
-            io.github.saeargeir.skanniapp.ui.scanner.BatchScannerScreen(
-                onComplete = { batchData ->
-                    currentBatchData = batchData
-                    showBatchScanner = false
-                    navScreen = "batch_management"
-                },
-                onClose = { showBatchScanner = false }
             )
         } else if (showScanner) {
             InvoiceScannerScreen(
@@ -370,7 +359,6 @@ class MainActivity : ComponentActivity() {
                     showScanner = true
                     autoStartScan = false  // Reset eftir að skann byrjar
                 },
-                onBatchScan = { showBatchScanner = true },
                 onSendExcel = {
                     val csvFile = CsvExporter.exportMonthlyInvoiceReport(this@MainActivity, notes, selectedMonth.year, selectedMonth.monthValue)
                     if (csvFile != null) CsvExporter.sendViaEmail(this@MainActivity, csvFile)
@@ -597,41 +585,6 @@ class MainActivity : ComponentActivity() {
                     if (jsonFile != null) JsonExporter.share(this@MainActivity, jsonFile)
                 }
             )
-            "batch_management" -> {
-                if (currentBatchData != null) {
-                    io.github.saeargeir.skanniapp.ui.batch.BatchManagementScreen(
-                        batchData = currentBatchData!!,
-                        processedInvoices = emptyList(), // Would be populated after processing
-                        isProcessing = false,
-                        progress = null,
-                        onBackToScan = { showBatchScanner = true },
-                        onProcessBatch = {
-                            // TODO: Implement batch processing
-                            Toast.makeText(this@MainActivity, "Batch processing byrjar...", Toast.LENGTH_SHORT).show()
-                        },
-                        onRemoveReceipt = { receiptId ->
-                            currentBatchData = currentBatchData?.copy(
-                                scannedReceipts = currentBatchData!!.scannedReceipts.filterNot { it.id == receiptId }.toMutableList()
-                            )
-                        },
-                        onEditReceipt = { receiptId ->
-                            Toast.makeText(this@MainActivity, "Edit receipt: $receiptId", Toast.LENGTH_SHORT).show()
-                        },
-                        onBulkExport = {
-                            Toast.makeText(this@MainActivity, "Bulk export ekki ennþá útfært", Toast.LENGTH_SHORT).show()
-                        },
-                        onComplete = {
-                            navScreen = "home"
-                            currentBatchData = null
-                        },
-                        onRetryFailed = {
-                            Toast.makeText(this@MainActivity, "Reyni aftur...", Toast.LENGTH_SHORT).show()
-                        }
-                    )
-                } else {
-                    navScreen = "home"
-                }
-            }
             // removed duplicate settings route
         }
 

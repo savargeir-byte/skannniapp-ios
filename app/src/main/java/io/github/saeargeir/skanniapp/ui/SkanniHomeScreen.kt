@@ -32,7 +32,6 @@ import kotlinx.coroutines.delay
 fun SkanniHomeScreen(
     onOverview: () -> Unit,
     onScan: () -> Unit,
-    onBatchScan: () -> Unit = {},
     onSendExcel: () -> Unit,
     onMenu: () -> Unit,
     onLogout: () -> Unit = {},
@@ -377,32 +376,11 @@ fun SkanniHomeScreen(
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Text(
-                                    "Skanna einn reikning",
+                                    "Skanna reikning",
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
                                 )
-                            }
-                            
-                            Spacer(modifier = Modifier.height(12.dp))
-                            
-                            OutlinedButton(
-                                onClick = onBatchScan,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = Color(0xFF4CAF50)
-                                ),
-                                shape = RoundedCornerShape(16.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.CameraAlt, 
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Fjöldaskanning (Pro)")
                             }
                         }
                     }
