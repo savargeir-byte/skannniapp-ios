@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
@@ -447,16 +448,71 @@ class MainActivity : ComponentActivity() {
                 }
             )
             "settings" -> io.github.saeargeir.skanniapp.ui.settings.SettingsScreen(
-                onBack = { navScreen = "home" },
+                onNavigateBack = { navScreen = "home" },
+                onCloudSync = {
+                    lifecycleScope.launch {
+                        if (auth?.currentUser != null) {
+                            firebaseDataService.syncData(notes).onSuccess { syncResult ->
+                                notes = invoiceStore.loadAll() + syncResult.downloaded
+                                updateNotes(notes)
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Samstillt: ${syncResult.uploaded} upp, ${syncResult.downloaded.size} niður",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }.onFailure { error ->
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Villa við samstillingu: ${error.message}",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        } else {
+                            Toast.makeText(this@MainActivity, "Ekki tengt við cloud", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
+                onBackup = {
+                    lifecycleScope.launch {
+                        if (auth?.currentUser != null) {
+                            firebaseDataService.createBackup().onSuccess {
+                                Toast.makeText(this@MainActivity, "Öryggisafrit búið til", Toast.LENGTH_SHORT).show()
+                            }.onFailure { error ->
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Villa við öryggisafrit: ${error.message}",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        } else {
+                            Toast.makeText(this@MainActivity, "Ekki tengt við cloud", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
+                syncStatus = if (auth?.currentUser != null) "Tengt við cloud (${auth?.currentUser?.email})" else "Ekki tengt við cloud",
+                onExportSettings = {
+                    Toast.makeText(this@MainActivity, "Útflutningur stillinga ekki ennþá útfærður", Toast.LENGTH_SHORT).show()
+                },
+                onImportSettings = {
+                    Toast.makeText(this@MainActivity, "Innflutningur stillinga ekki ennþá útfærður", Toast.LENGTH_SHORT).show()
+                },
+                onClearCache = {
+                    cacheDir.listFiles()?.forEach { file ->
+                        if (file.name.startsWith("temp_") || file.name.endsWith(".tmp")) {
+                            file.delete()
+                        }
+                    }
+                    Toast.makeText(this@MainActivity, "Skyndiminni hreinsað", Toast.LENGTH_SHORT).show()
+                },
+                onAbout = {
+                    Toast.makeText(this@MainActivity, "SkanniApp v1.0.31 - Advanced OCR með AI lærdómi", Toast.LENGTH_LONG).show()
+                },
                 onThemeChanged = { mode ->
-                    // persist and notify theme change
                     io.github.saeargeir.skanniapp.utils.SettingsManager.setThemeMode(this@MainActivity, mode)
-                    onThemeChanged(mode)
+                    // Optionally trigger UI update if needed
                 },
                 onLanguageChanged = { lang ->
-                    // persist; note: applying runtime locale widely requires activity recreate
                     io.github.saeargeir.skanniapp.utils.SettingsManager.setLanguage(this@MainActivity, lang)
-                    // For now, restart activity to apply language
                     recreate()
                 }
             )
@@ -570,62 +626,7 @@ class MainActivity : ComponentActivity() {
                     navScreen = "home"
                 }
             }
-            "settings" -> SettingsScreen(
-                onNavigateBack = { navScreen = "home" },
-                onCloudSync = {
-                    lifecycleScope.launch {
-                        if (auth?.currentUser != null) {
-                            firebaseDataService.syncData(notes).onSuccess { syncResult ->
-                                notes = invoiceStore.loadAll() + syncResult.downloaded
-                                updateNotes(notes)
-                                Toast.makeText(this@MainActivity, 
-                                    "Samstillt: ${syncResult.uploaded} upp, ${syncResult.downloaded.size} niður", 
-                                    Toast.LENGTH_SHORT).show()
-                            }.onFailure { error ->
-                                Toast.makeText(this@MainActivity, 
-                                    "Villa við samstillingu: ${error.message}", 
-                                    Toast.LENGTH_SHORT).show()
-                            }
-                        } else {
-                            Toast.makeText(this@MainActivity, "Ekki tengt við cloud", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                },
-                onBackup = {
-                    lifecycleScope.launch {
-                        if (auth?.currentUser != null) {
-                            firebaseDataService.createBackup().onSuccess {
-                                Toast.makeText(this@MainActivity, "Öryggisafrit búið til", Toast.LENGTH_SHORT).show()
-                            }.onFailure { error ->
-                                Toast.makeText(this@MainActivity, 
-                                    "Villa við öryggisafrit: ${error.message}", 
-                                    Toast.LENGTH_SHORT).show()
-                            }
-                        } else {
-                            Toast.makeText(this@MainActivity, "Ekki tengt við cloud", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                },
-                syncStatus = if (auth?.currentUser != null) "Tengt við cloud (${auth?.currentUser?.email})" else "Ekki tengt við cloud",
-                onExportSettings = {
-                    Toast.makeText(this@MainActivity, "Útflutningur stillinga ekki ennþá útfærður", Toast.LENGTH_SHORT).show()
-                },
-                onImportSettings = {
-                    Toast.makeText(this@MainActivity, "Innflutningur stillinga ekki ennþá útfærður", Toast.LENGTH_SHORT).show()
-                },
-                onClearCache = {
-                    // Clear cache and temp files
-                    cacheDir.listFiles()?.forEach { file ->
-                        if (file.name.startsWith("temp_") || file.name.endsWith(".tmp")) {
-                            file.delete()
-                        }
-                    }
-                    Toast.makeText(this@MainActivity, "Skyndiminni hreinsað", Toast.LENGTH_SHORT).show()
-                },
-                onAbout = {
-                    Toast.makeText(this@MainActivity, "SkanniApp v1.0.31 - Advanced OCR með AI lærdómi", Toast.LENGTH_LONG).show()
-                }
-            )
+            // removed duplicate settings route
         }
 
         if (ocrText != null) {
