@@ -509,14 +509,15 @@ fun SkanniHomeScreen(
 
             // Logo neðst með transparent bakgrunni
             Image(
-                painter = painterResource(io.github.saeargeir.skanniapp.R.drawable.ic_app_logo),
+                painter = painterResource(io.github.saeargeir.skanniapp.R.drawable.ice_veflausnir_logo),
                 contentDescription = "ICE Veflausnir Logo",
                 modifier = Modifier
-                    .fillMaxWidth(0.4f)
-                    .height(60.dp)
+                    .fillMaxWidth(0.5f)
+                    .height(80.dp)
                     .align(Alignment.CenterHorizontally),
                 contentScale = ContentScale.Fit,
-                alpha = 0.7f
+                colorFilter = ColorFilter.tint(Color.White),
+                alpha = 0.8f
             )
 
             Spacer(modifier = Modifier.height(8.dp))
