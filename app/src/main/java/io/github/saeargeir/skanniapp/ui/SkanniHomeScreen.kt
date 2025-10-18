@@ -401,7 +401,7 @@ fun SkanniHomeScreen(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(
-                        containerColor = Color(0xFF4CAF50).copy(alpha = 0.1f)
+                        containerColor = Color.White.copy(alpha = 0.95f)  // Hvítur bakgrunnur
                     ),
                     shape = RoundedCornerShape(24.dp),
                     elevation = CardDefaults.cardElevation(defaultElevation = 12.dp)
@@ -507,18 +507,17 @@ fun SkanniHomeScreen(
 
             Spacer(modifier = Modifier.weight(1f))
 
-            // Ice Veflausnir branding  
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "Powered by Ice Veflausnir",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.6f)
-                )
-            }
+            // Logo neðst með transparent bakgrunni
+            Image(
+                painter = painterResource(io.github.saeargeir.skanniapp.R.drawable.ic_app_logo),
+                contentDescription = "ICE Veflausnir Logo",
+                modifier = Modifier
+                    .fillMaxWidth(0.4f)
+                    .height(60.dp)
+                    .align(Alignment.CenterHorizontally),
+                contentScale = ContentScale.Fit,
+                alpha = 0.7f
+            )
 
             Spacer(modifier = Modifier.height(8.dp))
 
