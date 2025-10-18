@@ -38,7 +38,8 @@ fun OverviewScreen(
     onExportCsv: () -> Unit,
     onExportJson: () -> Unit = {},
     onOpenImage: (InvoiceRecord) -> Unit = {},
-    onDelete: (InvoiceRecord) -> Unit = {}
+    onDelete: (InvoiceRecord) -> Unit = {},
+    onEdit: (InvoiceRecord) -> Unit = {}
 ) {
     // var expandedInvoice by remember { mutableStateOf<InvoiceRecord?>(null) } // Fjarlægð tvöföld skilgreining
     var showMenu by remember { mutableStateOf(false) }
@@ -360,6 +361,32 @@ fun OverviewScreen(
                                         color = Color(0xFF2E7D32),
                                         modifier = Modifier.padding(start = 8.dp)
                                     )
+                                    
+                                    // Edit button
+                                    IconButton(
+                                        onClick = { 
+                                            onEdit(invoice)
+                                        }
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Edit,
+                                            contentDescription = "Breyta",
+                                            tint = Color(0xFF2E7D32)
+                                        )
+                                    }
+                                    
+                                    // Delete button
+                                    IconButton(
+                                        onClick = { 
+                                            onDelete(invoice)
+                                        }
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Delete,
+                                            contentDescription = "Eyða",
+                                            tint = Color.Red
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -653,34 +680,35 @@ private fun ImageViewerDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
-                .clickable { onDismiss() }
         ) {
-            // Close button at top right
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(16.dp)
-                    .background(Color.White.copy(alpha = 0.3f), RoundedCornerShape(50))
-            ) {
-                Icon(
-                    Icons.Default.Close,
-                    contentDescription = "Loka",
-                    tint = Color.White
-                )
-            }
-            
             // Image with Coil - handles both local files and URLs
             AsyncImage(
                 model = imagePath,
                 contentDescription = "Reikningur",
                 modifier = Modifier
                     .fillMaxSize()
-                    .clickable { /* Absorb clicks */ },
+                    .clickable { onDismiss() },
                 contentScale = ContentScale.Fit,
                 error = painterResource(android.R.drawable.ic_menu_report_image),
                 placeholder = painterResource(android.R.drawable.ic_menu_gallery)
             )
+            
+            // Close button at top right - þarf að vera EFTIR mynd svo það sé ofan á
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(16.dp)
+                    .size(48.dp)
+                    .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(50))
+            ) {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = "Loka",
+                    tint = Color.White,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
         }
     }
 }

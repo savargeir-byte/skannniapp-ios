@@ -439,6 +439,10 @@ class MainActivity : ComponentActivity() {
                     deleteNote(invoice.id)
                     // Refresh list and keep on overview
                     notes = invoiceStore.loadAll()
+                },
+                onEdit = { invoice ->
+                    currentInvoice = invoice
+                    navScreen = "notes"
                 }
             )
             "settings" -> io.github.saeargeir.skanniapp.ui.settings.SettingsScreen(
