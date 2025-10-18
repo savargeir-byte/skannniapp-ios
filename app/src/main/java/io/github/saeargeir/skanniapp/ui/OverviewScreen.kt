@@ -38,8 +38,12 @@ fun OverviewScreen(
     var showMenu by remember { mutableStateOf(false) }
 
     val monthNotes = notes.filter {
-        val ym = YearMonth.parse(it.date.substring(0, 7))
-        ym == selectedMonth
+        try {
+            val ym = YearMonth.parse(it.date.substring(0, 7))
+            ym == selectedMonth
+        } catch (e: Exception) {
+            false
+        }
     }
     val totalAmount = monthNotes.sumOf { it.amount }
     val totalVat = monthNotes.sumOf { it.vat }
