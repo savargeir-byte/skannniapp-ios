@@ -137,7 +137,7 @@ class MainActivity : ComponentActivity() {
                     // Fara STRAX á forsíðu eftir að mynd er tekin
                     showScanner = false
                     navScreen = "home"
-                    autoStartScan = true  // Triggera græna hringinn
+                    // EKKI setja autoStartScan = true hér! Gerist í enda vinnslunnar
                     
                     // Vista reikninginn í bakgrunni
                     lifecycleScope.launch {
@@ -278,6 +278,9 @@ class MainActivity : ComponentActivity() {
                             
                             android.util.Log.d("MainActivity", "=== INVOICE PROCESSING COMPLETE ===")
                             
+                            // NÚ triggera græna hringinn - EFTIR að öll vinnsla er lokið
+                            autoStartScan = true
+                            
                         } catch (e: Exception) {
                             android.util.Log.e("MainActivity", "ERROR IN INVOICE PROCESSING", e)
                             Toast.makeText(
@@ -285,6 +288,7 @@ class MainActivity : ComponentActivity() {
                                 "Villa: ${e.message}",
                                 Toast.LENGTH_LONG
                             ).show()
+                            autoStartScan = false  // Engin grænn hringur ef villa kemur upp
                         }
                     }
                 }
