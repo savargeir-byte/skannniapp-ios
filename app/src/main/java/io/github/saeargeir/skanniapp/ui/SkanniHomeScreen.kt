@@ -507,20 +507,19 @@ fun SkanniHomeScreen(
 
             Spacer(modifier = Modifier.weight(1f))
 
-            // Logo neðst með transparent bakgrunni
+            // Logo neðst
             Image(
                 painter = painterResource(io.github.saeargeir.skanniapp.R.drawable.ice_veflausnir_logo),
                 contentDescription = "ICE Veflausnir Logo",
                 modifier = Modifier
-                    .fillMaxWidth(0.5f)
-                    .height(80.dp)
-                    .align(Alignment.CenterHorizontally),
+                    .fillMaxWidth(0.6f)
+                    .height(100.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .padding(bottom = 16.dp),
                 contentScale = ContentScale.Fit,
                 colorFilter = ColorFilter.tint(Color.White),
-                alpha = 0.8f
+                alpha = 0.9f
             )
-
-            Spacer(modifier = Modifier.height(8.dp))
 
             // Menu button at bottom
             TextButton(
