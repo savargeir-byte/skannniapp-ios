@@ -227,11 +227,11 @@ fun SkanniHomeScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(16.dp) // Basic padding instead of responsivePadding
-                    .padding(bottom = 80.dp), // Reduced padding for navigation bar
+                    .padding(bottom = 16.dp), // Reduced padding - breytt úr 80.dp
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // App logo and intro with animation
-                Spacer(modifier = Modifier.height(32.dp))
+                Spacer(modifier = Modifier.height(16.dp)) // Minna space efst
 
                 AnimatedVisibility(
                     visible = showContent,
@@ -308,7 +308,7 @@ fun SkanniHomeScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp)) // Minna space
 
                 // Professional action buttons with animations
                 AnimatedVisibility(
@@ -389,7 +389,7 @@ fun SkanniHomeScreen(
                     }
                 }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp)) // Minna space
 
             // Management buttons with enhanced animations and design
             AnimatedVisibility(
@@ -486,7 +486,7 @@ fun SkanniHomeScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp)) // Minna space
 
             // Excel export button with animation
             AnimatedVisibility(
