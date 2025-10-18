@@ -12,6 +12,7 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -64,21 +65,36 @@ class MainActivity : ComponentActivity() {
     runMissingAmountsMigration()
         
         setContent {
-            SkanniAppTheme {
-                SkanniApp()
+            // Apply theme based on settings (system/light/dark)
+            val context = this
+            var themeMode by remember { mutableStateOf(io.github.saeargeir.skanniapp.utils.SettingsManager.getThemeMode(context)) }
+            // Recompose when theme changes via settings by observing a key in composition
+            androidx.compose.runtime.SideEffect {
+                // no-op, but keeps themeMode in scope for recompositions when mutated
+            }
+
+            val isDark = when (themeMode) {
+                "light" -> false
+                "dark" -> true
+                else -> isSystemInDarkTheme()
+            }
+
+            SkanniAppTheme(darkTheme = isDark) {
+                SkanniApp(onThemeChanged = { newMode -> themeMode = newMode })
             }
         }
     }
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
-    fun SkanniApp() {
+    fun SkanniApp(onThemeChanged: (String) -> Unit = {}) {
         var showAuth by remember { mutableStateOf(false) }
         var navScreen by remember { mutableStateOf("home") }
         var showScanner by remember { mutableStateOf(false) }
         var showBatchScanner by remember { mutableStateOf(false) }
         var showAbout by remember { mutableStateOf(false) }  // Nýtt fyrir Um forritið
-        var autoStartScan by remember { mutableStateOf(false) }  // Nýtt fyrir sjálfvirkt skann
+    var autoStartScan by remember { mutableStateOf(false) }  // Nýtt fyrir sjálfvirkt skann
+    var processingActive by remember { mutableStateOf(false) } // Bakvinnsla í gangi
         var ocrText by remember { mutableStateOf<String?>(null) }
         var currentInvoice by remember { mutableStateOf<io.github.saeargeir.skanniapp.model.InvoiceRecord?>(null) }
         var selectedMonth by remember { mutableStateOf(java.time.YearMonth.now()) }
@@ -146,6 +162,7 @@ class MainActivity : ComponentActivity() {
                     // Vista reikninginn í bakgrunni - ÞÖGULT, engin toast fyrr en búið er
                     lifecycleScope.launch {
                         try {
+                            processingActive = true
                             android.util.Log.d("MainActivity", "=== STARTING INVOICE PROCESSING ===")
                             android.util.Log.d("MainActivity", "Image URI: $imageUri")
                             android.util.Log.d("MainActivity", "OCR Text length: ${scannedText.length}")
@@ -197,8 +214,28 @@ class MainActivity : ComponentActivity() {
                                 android.util.Log.d("MainActivity", "User not authenticated or no image URI")
                             }
                             
+                            // If scanner returned no text, run AI OCR here in background
+                            var resolvedText = scannedText
+                            if (resolvedText.isBlank() && imageUri != null) {
+                                try {
+                                    android.util.Log.d("MainActivity", "AI OCR (background) starting from MainActivity...")
+                                    val input = contentResolver.openInputStream(imageUri)
+                                    val bmp = BitmapFactory.decodeStream(input)
+                                    input?.close()
+                                    if (bmp != null) {
+                                        val ai = io.github.saeargeir.skanniapp.ocr.AiOcrProcessor(this@MainActivity)
+                                        val ocr = ai.processInvoiceImage(bmp)
+                                        resolvedText = ocr.rawText
+                                        android.util.Log.d("MainActivity", "AI OCR (background) complete. Text length=${resolvedText.length}")
+                                        bmp.recycle()
+                                    }
+                                } catch (e: Exception) {
+                                    android.util.Log.e("MainActivity", "AI OCR (background) failed", e)
+                                }
+                            }
+
                             android.util.Log.d("MainActivity", "Parsing invoice text...")
-                            val parsedInvoice = IcelandicInvoiceParser.parseInvoiceText(scannedText)
+                            val parsedInvoice = IcelandicInvoiceParser.parseInvoiceText(resolvedText)
                             android.util.Log.d("MainActivity", "Parsed: vendor=${parsedInvoice.vendor}, amount=${parsedInvoice.amount}")
                             
                             // If parsed amount is 0 or empty vendor, the raw text might be already parsed by AI
@@ -210,15 +247,16 @@ class MainActivity : ComponentActivity() {
                             val finalVendor = if (isUnknownVendor) {
                                 // Try to extract VENDOR: line from AI-formatted text
                                 val vendorMatch = Regex("^VENDOR:\\s*(.+)$", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
-                                    .find(scannedText)
+                                    .find(resolvedText)
                                 vendorMatch?.groupValues?.get(1)?.trim()?.ifBlank { "Óþekkt seljandi" } ?: "Óþekkt seljandi"
                             } else parsedInvoice.vendor
                             
                             // Prefer AI-extracted AMOUNT when present; else fall back to parser
-                            val amountFromAi = Regex("AMOUNT:\\s*([0-9,./\\s]+)", RegexOption.IGNORE_CASE)
-                                .find(scannedText)
+                            val amountFromAi = Regex("^AMOUNT:\\s*([0-9][0-9., ]*)$", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+                                .find(resolvedText)
                                 ?.groupValues?.get(1)
                                 ?.trim()
+                                // Normalize thousand separators (support 7.919 or 7,919)
                                 ?.replace(" ", "")
                                 ?.replace(",", "")
                                 ?.replace(".", "")
@@ -226,8 +264,8 @@ class MainActivity : ComponentActivity() {
                             val finalAmount = amountFromAi ?: parsedInvoice.amount
                             
                             // Prefer AI-extracted VAT when present; else fall back to parser
-                            val vatFromAi = Regex("VAT:\\s*([0-9,./\\s]+)", RegexOption.IGNORE_CASE)
-                                .find(scannedText)
+                            val vatFromAi = Regex("^VAT:\\s*([0-9][0-9., ]*)$", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+                                .find(resolvedText)
                                 ?.groupValues?.get(1)
                                 ?.trim()
                                 ?.replace(" ", "")
@@ -237,7 +275,7 @@ class MainActivity : ComponentActivity() {
                             val finalVat = vatFromAi ?: parsedInvoice.vat
                             
                             val dateCandidate = if (parsedInvoice.date == null || parsedInvoice.date == "none") {
-                                val dateMatch = Regex("DATE:\\s*([0-9./\\-]+)", RegexOption.IGNORE_CASE).find(scannedText)
+                                val dateMatch = Regex("^DATE:\\s*([0-9./\\-]+)$", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE)).find(resolvedText)
                                 dateMatch?.groupValues?.get(1)?.trim()
                             } else {
                                 parsedInvoice.date
@@ -245,7 +283,7 @@ class MainActivity : ComponentActivity() {
                             val finalDate = normalizeDate(dateCandidate)
                             
                             val finalInvoiceNumber = if (parsedInvoice.invoiceNumber?.isBlank() != false || parsedInvoice.invoiceNumber == "none") {
-                                val receiptMatch = Regex("RECEIPT_NUMBER:\\s*(.+)", RegexOption.IGNORE_CASE).find(scannedText)
+                                val receiptMatch = Regex("^RECEIPT_NUMBER:\\s*(.+)$", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE)).find(resolvedText)
                                 receiptMatch?.groupValues?.get(1)?.trim() ?: parsedInvoice.invoiceNumber.orEmpty()
                             } else {
                                 parsedInvoice.invoiceNumber
@@ -262,7 +300,7 @@ class MainActivity : ComponentActivity() {
                                 vat = finalVat,
                                 imagePath = cloudImageUrl ?: localImagePath,  // Cloud URL fyrst, síðan local
                                 invoiceNumber = finalInvoiceNumber,
-                                ocrText = scannedText
+                                ocrText = resolvedText
                             )
                             
                             android.util.Log.d("MainActivity", "Invoice created: ID=$invoiceId")
@@ -287,12 +325,16 @@ class MainActivity : ComponentActivity() {
                             
                             // Haptic feedback: stutt titringur þegar græni hringurinn birtist
                             try {
-                                val vibrator = getSystemService(android.content.Context.VIBRATOR_SERVICE) as android.os.Vibrator
-                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                                    vibrator.vibrate(android.os.VibrationEffect.createOneShot(60, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+                                if (io.github.saeargeir.skanniapp.utils.SettingsManager.isVibrationEnabled(this@MainActivity)) {
+                                    val vibrator = getSystemService(android.content.Context.VIBRATOR_SERVICE) as android.os.Vibrator
+                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                                        vibrator.vibrate(android.os.VibrationEffect.createOneShot(60, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+                                    } else {
+                                        @Suppress("DEPRECATION")
+                                        vibrator.vibrate(60)
+                                    }
                                 } else {
-                                    @Suppress("DEPRECATION")
-                                    vibrator.vibrate(60)
+                                    android.util.Log.d("MainActivity", "Vibration disabled by settings")
                                 }
                             } catch (v: Exception) {
                                 android.util.Log.w("MainActivity", "VIBRATE failed: ${v.message}")
@@ -300,6 +342,7 @@ class MainActivity : ComponentActivity() {
                             
                             // NÚ triggera græna hringinn - EFTIR að öll vinnsla er lokið
                             autoStartScan = true
+                            processingActive = false
                             
                         } catch (e: Exception) {
                             android.util.Log.e("MainActivity", "ERROR IN INVOICE PROCESSING", e)
@@ -309,6 +352,7 @@ class MainActivity : ComponentActivity() {
                                 Toast.LENGTH_LONG
                             ).show()
                             autoStartScan = false  // Engin grænn hringur ef villa kemur upp
+                            processingActive = false
                         }
                     }
                 }
@@ -335,6 +379,7 @@ class MainActivity : ComponentActivity() {
                     auth?.signOut()
                 },
                 autoStartScan = autoStartScan,  // Pass sjálfvirka skann stöðu
+                processingActive = processingActive,
                 onExportCsv = {
                     // Sync with cloud before export
                     lifecycleScope.launch {
@@ -399,6 +444,20 @@ class MainActivity : ComponentActivity() {
                     deleteNote(invoice.id)
                     // Refresh list and keep on overview
                     notes = invoiceStore.loadAll()
+                }
+            )
+            "settings" -> io.github.saeargeir.skanniapp.ui.settings.SettingsScreen(
+                onBack = { navScreen = "home" },
+                onThemeChanged = { mode ->
+                    // persist and notify theme change
+                    io.github.saeargeir.skanniapp.utils.SettingsManager.setThemeMode(this@MainActivity, mode)
+                    onThemeChanged(mode)
+                },
+                onLanguageChanged = { lang ->
+                    // persist; note: applying runtime locale widely requires activity recreate
+                    io.github.saeargeir.skanniapp.utils.SettingsManager.setLanguage(this@MainActivity, lang)
+                    // For now, restart activity to apply language
+                    recreate()
                 }
             )
             "form" -> io.github.saeargeir.skanniapp.ui.InvoiceFormScreen(

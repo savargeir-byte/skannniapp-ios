@@ -138,14 +138,15 @@ object IcelandicInvoiceParser {
         Log.d(TAG, "Input text preview: ${text.take(300)}")
         
         // Pre-process text to fix common OCR errors
-        val cleanedText = cleanOcrText(text)
+    val cleanedText = cleanOcrText(text)
         
-        val lines = text.split("\\n").map { it.trim() }
+    // Split by real newlines (Windows/Unix)
+    val lines = text.split(Regex("\\r?\\n")).map { it.trim() }
         var confidence = 0f
         
                 // Find vendor
         Log.d(TAG, "Finding vendor...")
-        val vendor = findVendor(cleanedText.split("\\n").map { it.trim() })
+    val vendor = findVendor(cleanedText.split(Regex("\\r?\\n")).map { it.trim() })
         Log.d(TAG, "Vendor found: '$vendor'")
         if (vendor != "Óþekkt seljandi") confidence += 0.3f
         

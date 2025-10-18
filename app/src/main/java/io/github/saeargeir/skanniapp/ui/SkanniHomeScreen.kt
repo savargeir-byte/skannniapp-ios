@@ -41,14 +41,18 @@ fun SkanniHomeScreen(
     onExportCsv: () -> Unit = {},
     onExportJson: () -> Unit = {},
     // Auto scan trigger
-    autoStartScan: Boolean = false
+    autoStartScan: Boolean = false,
+    processingActive: Boolean = false
 ) {
     // Settings menu state
     var showSettingsMenu by remember { mutableStateOf(false) }
     var showFloatingMenu by remember { mutableStateOf(false) }
     
-    // Background processing state
+    // Background processing state (driven by MainActivity)
     var isBackgroundProcessing by remember { mutableStateOf(false) }
+    LaunchedEffect(processingActive) {
+        isBackgroundProcessing = processingActive
+    }
     var backgroundProcessingStage by remember { mutableStateOf("") }
     var showProcessingSuccess by remember { mutableStateOf(false) }
     
@@ -113,6 +117,36 @@ fun SkanniHomeScreen(
                     )
                 )
         ) {
+        // Lítill bakvinnslu indikator ef vinnsla er í gangi (án modal)
+        AnimatedVisibility(
+            visible = isBackgroundProcessing,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 12.dp)
+        ) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(24.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 2.dp,
+                        color = Color.White
+                    )
+                    Text(
+                        text = "Vinnur í bakgrunni…",
+                        color = Color.White,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+
         // Settings menu button in top-right corner
         Box(
             modifier = Modifier

@@ -573,53 +573,18 @@ fun InvoiceScannerScreen(
                                 override fun onImageSaved(output: ImageCapture.OutputFileResults) {
                                     Log.d("InvoiceScanner", "=== IMAGE SAVED SUCCESSFULLY ===")
                                     Log.d("InvoiceScanner", "Saved URI: ${output.savedUri}")
-                                    liveStatus = "Greini mynd með AI..."
-                                    
-                                    // Process the captured image with AI OCR (OpenAI GPT-4o Vision)
-                                    scope.launch {
-                                        try {
-                                            val imageUri = output.savedUri ?: android.net.Uri.fromFile(java.io.File(context.cacheDir, "manual_capture_${System.currentTimeMillis()}.jpg"))
-                                            Log.d("InvoiceScanner", "Loading bitmap from URI: $imageUri")
-                                            
-                                            // Load bitmap from file
-                                            val inputStream = context.contentResolver.openInputStream(imageUri)
-                                            val bitmap = BitmapFactory.decodeStream(inputStream)
-                                            inputStream?.close()
-                                            
-                                            if (bitmap != null) {
-                                                Log.d("InvoiceScanner", "Bitmap loaded: ${bitmap.width}x${bitmap.height}")
-                                                Log.d("InvoiceScanner", "Starting AI OCR processing...")
-                                                
-                                                // Use AI OCR processor (OpenAI GPT-4o Vision)
-                                                val ocrResult = aiOcrProcessor.processInvoiceImage(bitmap)
-                                                
-                                                Log.d("InvoiceScanner", "AI OCR completed. Success: ${ocrResult.success}")
-                                                Log.d("InvoiceScanner", "Raw text length: ${ocrResult.rawText.length}")
-                                                Log.d("InvoiceScanner", "Calling onResult with imageUri: $imageUri")
-                                                
-                                                lastCapturedUri = imageUri
-                                                processingImage = false
-                                                captureInProgress = false
-                                                
-                                                // Return result with OCR text from AI processing
-                                                onResult(ocrResult.rawText, imageUri)
-                                                Log.d("InvoiceScanner", "onResult called successfully")
-                                                
-                                                bitmap.recycle()
-                                            } else {
-                                                Log.e("InvoiceScanner", "Failed to load bitmap from URI")
-                                                processingImage = false
-                                                captureInProgress = false
-                                                liveStatus = "Villa við að lesa mynd"
-                                            }
-                                                
-                                        } catch (e: Exception) {
-                                            Log.e("InvoiceScanner", "Error processing manual capture with AI OCR", e)
-                                            processingImage = false
-                                            captureInProgress = false
-                                            liveStatus = "Villa við AI greining"
-                                        }
-                                    }
+                                    liveStatus = "Vista mynd..."
+                                    // Strax eftir að mynd er vistuð, skila niðurstöðu og fela skannara.
+                                    val imageUri = output.savedUri ?: android.net.Uri.fromFile(
+                                        java.io.File(context.cacheDir, "manual_capture_${System.currentTimeMillis()}.jpg")
+                                    )
+                                    Log.d("InvoiceScanner", "Returning early with imageUri: $imageUri")
+                                    lastCapturedUri = imageUri
+                                    processingImage = false
+                                    captureInProgress = false
+                                    // Skila auðum texta - MainActivity sér um AI OCR í bakgrunni
+                                    onResult("", imageUri)
+                                    Log.d("InvoiceScanner", "onResult called (background OCR in MainActivity)")
                                 }
                             }
                         )
