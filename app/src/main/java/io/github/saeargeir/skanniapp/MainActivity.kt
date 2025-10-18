@@ -133,66 +133,101 @@ class MainActivity : ComponentActivity() {
                     
                     // Vista reikninginn í bakgrunni
                     lifecycleScope.launch {
-                        val invoiceId = System.currentTimeMillis()
-                        var localImagePath = imageUri?.toString() ?: ""
-                        var cloudImageUrl: String? = null
-                        
-                        // Vista mynd í Firebase Cloud Storage ef við erum með authenticated user
-                        if (auth?.currentUser != null && imageUri != null) {
-                            try {
-                                // Lesa mynd úr Uri
-                                val inputStream = contentResolver.openInputStream(imageUri)
-                                val bitmap = BitmapFactory.decodeStream(inputStream)
-                                inputStream?.close()
-                                
-                                if (bitmap != null) {
-                                    // Vista bæði locally og í cloud
-                                    val (localPath, cloudUrl) = CloudImageStorage.saveInvoiceImageBoth(
-                                        this@MainActivity,
-                                        bitmap,
-                                        invoiceId
-                                    )
+                        try {
+                            android.util.Log.d("MainActivity", "=== STARTING INVOICE PROCESSING ===")
+                            android.util.Log.d("MainActivity", "Image URI: $imageUri")
+                            android.util.Log.d("MainActivity", "OCR Text length: ${scannedText.length}")
+                            
+                            val invoiceId = System.currentTimeMillis()
+                            var localImagePath = imageUri?.toString() ?: ""
+                            var cloudImageUrl: String? = null
+                            
+                            // Vista mynd í Firebase Cloud Storage ef við erum með authenticated user
+                            if (auth?.currentUser != null && imageUri != null) {
+                                try {
+                                    android.util.Log.d("MainActivity", "User authenticated, uploading image...")
+                                    // Lesa mynd úr Uri
+                                    val inputStream = contentResolver.openInputStream(imageUri)
+                                    val bitmap = BitmapFactory.decodeStream(inputStream)
+                                    inputStream?.close()
                                     
-                                    localImagePath = localPath ?: localImagePath
-                                    cloudImageUrl = cloudUrl
-                                    
+                                    if (bitmap != null) {
+                                        android.util.Log.d("MainActivity", "Bitmap decoded: ${bitmap.width}x${bitmap.height}")
+                                        // Vista bæði locally og í cloud
+                                        val (localPath, cloudUrl) = CloudImageStorage.saveInvoiceImageBoth(
+                                            this@MainActivity,
+                                            bitmap,
+                                            invoiceId
+                                        )
+                                        
+                                        localImagePath = localPath ?: localImagePath
+                                        cloudImageUrl = cloudUrl
+                                        
+                                        android.util.Log.d("MainActivity", "Image saved - Local: $localPath, Cloud: $cloudUrl")
+                                        
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            "Mynd vistuð í skýið ☁️",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    } else {
+                                        android.util.Log.e("MainActivity", "Failed to decode bitmap")
+                                    }
+                                } catch (e: Exception) {
+                                    android.util.Log.e("MainActivity", "Error saving image", e)
                                     Toast.makeText(
                                         this@MainActivity,
-                                        "Mynd vistuð í skýið ☁️",
+                                        "Villa við að vista mynd: ${e.message}",
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 }
-                            } catch (e: Exception) {
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    "Villa við að vista mynd: ${e.message}",
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                            } else {
+                                android.util.Log.d("MainActivity", "User not authenticated or no image URI")
                             }
-                        }
-                        
-                        val parsedInvoice = IcelandicInvoiceParser.parseInvoiceText(scannedText)
-                        val invoice = InvoiceRecord(
-                            id = invoiceId,
-                            date = parsedInvoice.date ?: java.time.LocalDate.now().toString(),
-                            monthKey = (parsedInvoice.date ?: java.time.LocalDate.now().toString()).substring(0, 7),
-                            vendor = parsedInvoice.vendor,
-                            amount = parsedInvoice.amount,
-                            vat = parsedInvoice.vat,
-                            imagePath = cloudImageUrl ?: localImagePath,  // Cloud URL fyrst, síðan local
-                            invoiceNumber = parsedInvoice.invoiceNumber,
-                            ocrText = scannedText
-                        )
-                        
-                        // Apply learned corrections
-                        val correctedInvoice = userFeedbackManager.applyLearnedCorrections(invoice)
-                        
-                        // Save to local storage
-                        addNote(correctedInvoice)
-                        
-                        // Sync to cloud if user is authenticated
-                        if (auth?.currentUser != null) {
-                            firebaseDataService.saveInvoice(correctedInvoice)
+                            
+                            android.util.Log.d("MainActivity", "Parsing invoice text...")
+                            val parsedInvoice = IcelandicInvoiceParser.parseInvoiceText(scannedText)
+                            android.util.Log.d("MainActivity", "Parsed: vendor=${parsedInvoice.vendor}, amount=${parsedInvoice.amount}")
+                            
+                            val invoice = InvoiceRecord(
+                                id = invoiceId,
+                                date = parsedInvoice.date ?: java.time.LocalDate.now().toString(),
+                                monthKey = (parsedInvoice.date ?: java.time.LocalDate.now().toString()).substring(0, 7),
+                                vendor = parsedInvoice.vendor,
+                                amount = parsedInvoice.amount,
+                                vat = parsedInvoice.vat,
+                                imagePath = cloudImageUrl ?: localImagePath,  // Cloud URL fyrst, síðan local
+                                invoiceNumber = parsedInvoice.invoiceNumber,
+                                ocrText = scannedText
+                            )
+                            
+                            android.util.Log.d("MainActivity", "Invoice created: ID=$invoiceId")
+                            
+                            // Apply learned corrections
+                            val correctedInvoice = userFeedbackManager.applyLearnedCorrections(invoice)
+                            android.util.Log.d("MainActivity", "Corrections applied")
+                            
+                            // Save to local storage
+                            android.util.Log.d("MainActivity", "Saving to local storage...")
+                            addNote(correctedInvoice)
+                            android.util.Log.d("MainActivity", "SAVED TO LOCAL STORAGE ✓")
+                            
+                            // Sync to cloud if user is authenticated
+                            if (auth?.currentUser != null) {
+                                android.util.Log.d("MainActivity", "Syncing to cloud...")
+                                firebaseDataService.saveInvoice(correctedInvoice)
+                                android.util.Log.d("MainActivity", "SYNCED TO CLOUD ✓")
+                            }
+                            
+                            android.util.Log.d("MainActivity", "=== INVOICE PROCESSING COMPLETE ===")
+                            
+                        } catch (e: Exception) {
+                            android.util.Log.e("MainActivity", "ERROR IN INVOICE PROCESSING", e)
+                            Toast.makeText(
+                                this@MainActivity,
+                                "Villa: ${e.message}",
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
                     }
                 }
