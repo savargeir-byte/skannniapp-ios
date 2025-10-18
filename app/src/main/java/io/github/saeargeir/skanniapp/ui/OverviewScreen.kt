@@ -2,6 +2,7 @@ package io.github.saeargeir.skanniapp.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -36,7 +37,7 @@ fun OverviewScreen(
     onOpenImage: (InvoiceRecord) -> Unit = {},
     onDelete: (InvoiceRecord) -> Unit = {}
 ) {
-    var expandedInvoice by remember { mutableStateOf<InvoiceRecord?>(null) }
+    // var expandedInvoice by remember { mutableStateOf<InvoiceRecord?>(null) } // Fjarlægð tvöföld skilgreining
     var showMenu by remember { mutableStateOf(false) }
 
     val monthNotes = notes.filter {
@@ -50,7 +51,9 @@ fun OverviewScreen(
     val totalAmount = monthNotes.sumOf { it.amount }
     val totalVat = monthNotes.sumOf { it.vat }
 
-    var showInvoices by remember { mutableStateOf(true) }
+    val sheetState = rememberModalBottomSheetState()
+    var showSheet by remember { mutableStateOf(false) }
+    var expandedInvoice by remember { mutableStateOf<InvoiceRecord?>(null) }
 
     Box(
         modifier = Modifier
@@ -218,133 +221,100 @@ fun OverviewScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(
-                                            Color(0xFF66BB6A), // Lighter green at center
-                                            Color(0xFF4CAF50), // Medium green
-                                        ),
-                                        center = Alignment.Center,
-                                        radius = 800f
-                                    )
-                                )
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(16.dp)
-                            ) {
-                                // ...existing code...
-                                // Reikningar listi með expand/collapse
-                                Card(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9))
-                                ) {
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable { showInvoices = !showInvoices }
-                                                .padding(12.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                "Reikningar (${monthNotes.size})",
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = Color(0xFF2E7D32),
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Icon(
-                                                imageVector = if (showInvoices) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                                contentDescription = if (showInvoices) "Fela lista" else "Sýna lista",
-                                                tint = Color(0xFF2E7D32)
-                                            )
-                                        }
-                                        if (showInvoices) {
-                                            // ...existing code for invoice list...
-                                            // Hér kemur LazyColumn eða listi yfir monthNotes
-                                            LazyColumn(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                contentPadding = PaddingValues(bottom = 8.dp)
-                                            ) {
-                                                items(monthNotes) { invoice ->
-                                                    // ...hér kemur útlit fyrir hverja færslu...
-                                                    // Þú getur sett þitt útlit eða notað núverandi
-                                                    Row(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .padding(vertical = 4.dp, horizontal = 8.dp),
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        Column(modifier = Modifier.weight(1f)) {
-                                                            Text(
-                                                                invoice.vendor.ifBlank { "Óþekkt seljandi" },
-                                                                style = MaterialTheme.typography.bodyLarge,
-                                                                color = Color(0xFF2E7D32)
-                                                            )
-                                                            Text(
-                                                                invoice.date,
-                                                                style = MaterialTheme.typography.bodySmall,
-                                                                color = Color(0xFF2E7D32).copy(alpha = 0.7f)
-                                                            )
-                                                        }
-                                                        Text(
-                                                            "${"%.0f".format(invoice.amount)} kr",
-                                                            style = MaterialTheme.typography.bodyLarge,
-                                                            color = Color(0xFF2E7D32),
-                                                            modifier = Modifier.padding(start = 8.dp)
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                // ...existing code...
-                            }
+                        // Fjöldi reikninga
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                Icons.Default.Receipt,
+                                contentDescription = null,
+                                modifier = Modifier.size(48.dp),
+                                tint = Color(0xFF4CAF50)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                "${monthNotes.size}",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF2E7D32)
+                            )
+                            Text(
+                                "Fjöldi",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFF2E7D32).copy(alpha = 0.7f)
+                            )
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Flytja út JSON", color = Color(0xFF2E7D32), fontWeight = FontWeight.Bold)
+                        
+                        // Heildarupphæð
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                Icons.Default.AttachMoney,
+                                contentDescription = null,
+                                modifier = Modifier.size(48.dp),
+                                tint = Color(0xFF4CAF50)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                "${"%.0f".format(totalAmount)} kr",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF2E7D32)
+                            )
+                            Text(
+                                "Heildartala",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFF2E7D32).copy(alpha = 0.7f)
+                            )
+                        }
+                        
+                        // VSK
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                Icons.Default.Percent,
+                                contentDescription = null,
+                                modifier = Modifier.size(48.dp),
+                                tint = Color(0xFF4CAF50)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                "${"%.0f".format(totalVat)} kr",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF2E7D32)
+                            )
+                            Text(
+                                "VSK",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFF2E7D32).copy(alpha = 0.7f)
+                            )
+                        }
                     }
                 }
             }
             
             Spacer(modifier = Modifier.height(16.dp))
             
-            // Invoices List
-            Card(
-                modifier = Modifier.weight(1f),
-                colors = CardDefaults.cardColors(
-                    containerColor = Color.White.copy(alpha = 0.95f)
-                ),
+            // Reikningar button
+            Button(
+                onClick = { showSheet = true },
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE8F5E9)),
                 shape = RoundedCornerShape(16.dp)
             ) {
-                LazyColumn(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                Row(
+                    modifier = Modifier.padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    item {
-                        Text(
-                            "Reikningar (${monthNotes.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF2E7D32)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                    }
-                    
-                    items(monthNotes) { invoice ->
-                        InvoiceItem(
-                            invoice = invoice,
-                            onClick = { expandedInvoice = invoice }
-                        )
-                    }
+                    Icon(
+                        Icons.Default.Receipt,
+                        contentDescription = null,
+                        tint = Color(0xFF2E7D32)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        "Reikningar (${monthNotes.size})",
+                        color = Color(0xFF2E7D32),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
             
@@ -367,6 +337,69 @@ fun OverviewScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White
                 )
+            }
+        }
+        
+        // Bottom Sheet fyrir reikningalista
+        if (showSheet) {
+            ModalBottomSheet(
+                onDismissRequest = { showSheet = false },
+                sheetState = sheetState
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                ) {
+                    Text(
+                        "Reikningar (${monthNotes.size})",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Color(0xFF2E7D32),
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(bottom = 16.dp)
+                    )
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(bottom = 8.dp)
+                    ) {
+                        items(monthNotes) { invoice ->
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp)
+                                    .clickable { expandedInvoice = invoice },
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F8E9))
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            invoice.vendor.ifBlank { "Óþekkt seljandi" },
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = Color(0xFF2E7D32),
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            invoice.date,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color(0xFF2E7D32).copy(alpha = 0.7f)
+                                        )
+                                    }
+                                    Text(
+                                        "${"%.0f".format(invoice.amount)} kr",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = Color(0xFF2E7D32),
+                                        modifier = Modifier.padding(start = 8.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
