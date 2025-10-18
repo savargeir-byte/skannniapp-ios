@@ -31,7 +31,6 @@ import kotlinx.coroutines.delay
 @Composable
 fun SkanniHomeScreen(
     onOverview: () -> Unit,
-    onNotes: () -> Unit,
     onScan: () -> Unit,
     onBatchScan: () -> Unit = {},
     onSendExcel: () -> Unit,
@@ -418,68 +417,33 @@ fun SkanniHomeScreen(
                             color = Color(0xFF2E7D32)
                         )
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        // YFIRLIT REIKNINGA button - full width
+                        Button(
+                            onClick = onOverview,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(60.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF2E7D32)
+                            ),
+                            shape = RoundedCornerShape(20.dp),
+                            elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp)
                         ) {
-                            // YFIRLIT button with enhanced design
-                            Button(
-                                onClick = onOverview,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(60.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFF2E7D32)
-                                ),
-                                shape = RoundedCornerShape(20.dp),
-                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Icon(
-                                        Icons.Default.Assessment,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(24.dp),
-                                        tint = Color.White
-                                    )
-                                    Text(
-                                        "YFIRLIT", 
-                                        fontSize = 13.sp, 
-                                        color = Color.White, 
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-
-                            // SKOÐA REIKNINGA button with enhanced design
-                            Button(
-                                onClick = onNotes,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(60.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFF1976D2)
-                                ),
-                                shape = RoundedCornerShape(20.dp),
-                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp)
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Icon(
-                                        Icons.Default.Receipt,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(24.dp),
-                                        tint = Color.White
-                                    )
-                                    Text(
-                                        "REIKNINGA", 
-                                        fontSize = 12.sp, 
-                                        color = Color.White, 
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
+                                Icon(
+                                    Icons.Default.Assessment,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(24.dp),
+                                    tint = Color.White
+                                )
+                                Text(
+                                    "YFIRLIT REIKNINGA", 
+                                    fontSize = 13.sp, 
+                                    color = Color.White, 
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
                     }
