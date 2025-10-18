@@ -50,6 +50,8 @@ fun OverviewScreen(
     val totalAmount = monthNotes.sumOf { it.amount }
     val totalVat = monthNotes.sumOf { it.vat }
 
+    var showInvoices by remember { mutableStateOf(true) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -216,47 +218,97 @@ fun OverviewScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
-                        StatisticItem(
-                            title = "Fjöldi",
-                            value = "${monthNotes.size}",
-                            icon = Icons.Default.Receipt
-                        )
-                        
-                        StatisticItem(
-                            title = "Heildartala",
-                            value = "${"%.0f".format(totalAmount)} kr",
-                            icon = Icons.Default.AttachMoney
-                        )
-                        
-                        StatisticItem(
-                            title = "VSK",
-                            value = "${"%.0f".format(totalVat)} kr",
-                            icon = Icons.Default.Percent
-                        )
-                    }
-                    
-                    Spacer(modifier = Modifier.height(16.dp))
-                    
-                    Button(
-                        onClick = onExportCsv,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50)),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Default.Download, contentDescription = null, tint = Color.White)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Flytja út CSV", color = Color.White, fontWeight = FontWeight.Bold)
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    OutlinedButton(
-                        onClick = onExportJson,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF2E7D32)),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Default.DataObject, contentDescription = null, tint = Color(0xFF2E7D32))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            Color(0xFF66BB6A), // Lighter green at center
+                                            Color(0xFF4CAF50), // Medium green
+                                        ),
+                                        center = Alignment.Center,
+                                        radius = 800f
+                                    )
+                                )
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                // ...existing code...
+                                // Reikningar listi með expand/collapse
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F5E9))
+                                ) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { showInvoices = !showInvoices }
+                                                .padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                "Reikningar (${monthNotes.size})",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = Color(0xFF2E7D32),
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Icon(
+                                                imageVector = if (showInvoices) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                                contentDescription = if (showInvoices) "Fela lista" else "Sýna lista",
+                                                tint = Color(0xFF2E7D32)
+                                            )
+                                        }
+                                        if (showInvoices) {
+                                            // ...existing code for invoice list...
+                                            // Hér kemur LazyColumn eða listi yfir monthNotes
+                                            LazyColumn(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                contentPadding = PaddingValues(bottom = 8.dp)
+                                            ) {
+                                                items(monthNotes) { invoice ->
+                                                    // ...hér kemur útlit fyrir hverja færslu...
+                                                    // Þú getur sett þitt útlit eða notað núverandi
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(vertical = 4.dp, horizontal = 8.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(
+                                                                invoice.vendor.ifBlank { "Óþekkt seljandi" },
+                                                                style = MaterialTheme.typography.bodyLarge,
+                                                                color = Color(0xFF2E7D32)
+                                                            )
+                                                            Text(
+                                                                invoice.date,
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = Color(0xFF2E7D32).copy(alpha = 0.7f)
+                                                            )
+                                                        }
+                                                        Text(
+                                                            "${"%.0f".format(invoice.amount)} kr",
+                                                            style = MaterialTheme.typography.bodyLarge,
+                                                            color = Color(0xFF2E7D32),
+                                                            modifier = Modifier.padding(start = 8.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                // ...existing code...
+                            }
+                        }
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Flytja út JSON", color = Color(0xFF2E7D32), fontWeight = FontWeight.Bold)
                     }
