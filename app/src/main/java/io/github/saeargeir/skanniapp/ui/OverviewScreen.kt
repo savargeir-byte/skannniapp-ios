@@ -221,71 +221,23 @@ fun OverviewScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
-                        // Fjöldi reikninga
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                Icons.Default.Receipt,
-                                contentDescription = null,
-                                modifier = Modifier.size(48.dp),
-                                tint = Color(0xFF4CAF50)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                "${monthNotes.size}",
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF2E7D32)
-                            )
-                            Text(
-                                "Fjöldi",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color(0xFF2E7D32).copy(alpha = 0.7f)
-                            )
-                        }
+                        StatisticItem(
+                            title = "Fjöldi",
+                            value = "${monthNotes.size}",
+                            icon = Icons.Default.Receipt
+                        )
                         
-                        // Heildarupphæð
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                Icons.Default.AttachMoney,
-                                contentDescription = null,
-                                modifier = Modifier.size(48.dp),
-                                tint = Color(0xFF4CAF50)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                "${"%.0f".format(totalAmount)} kr",
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF2E7D32)
-                            )
-                            Text(
-                                "Heildartala",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color(0xFF2E7D32).copy(alpha = 0.7f)
-                            )
-                        }
+                        StatisticItem(
+                            title = "Heildartala",
+                            value = "${"%.0f".format(totalAmount)} kr",
+                            icon = Icons.Default.AttachMoney
+                        )
                         
-                        // VSK
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                Icons.Default.Percent,
-                                contentDescription = null,
-                                modifier = Modifier.size(48.dp),
-                                tint = Color(0xFF4CAF50)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                "${"%.0f".format(totalVat)} kr",
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF2E7D32)
-                            )
-                            Text(
-                                "VSK",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color(0xFF2E7D32).copy(alpha = 0.7f)
-                            )
-                        }
+                        StatisticItem(
+                            title = "VSK",
+                            value = "${"%.0f".format(totalVat)} kr",
+                            icon = Icons.Default.Percent
+                        )
                     }
                 }
             }
