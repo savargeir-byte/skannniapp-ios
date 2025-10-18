@@ -335,6 +335,13 @@ fun OverviewScreen(
                                             color = Color(0xFF2E7D32),
                                             fontWeight = FontWeight.Bold
                                         )
+                                        if (!invoice.invoiceNumber.isNullOrBlank()) {
+                                            Text(
+                                                "Reikn. nr: ${invoice.invoiceNumber}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = Color(0xFF2E7D32).copy(alpha = 0.7f)
+                                            )
+                                        }
                                         Text(
                                             invoice.date,
                                             style = MaterialTheme.typography.bodySmall,
@@ -483,6 +490,10 @@ private fun ExpandedInvoiceDialog(
             ) {
                 // Company/Vendor
                 DetailRow("Fyrirtæki:", invoice.vendor)
+                // Invoice Number
+                if (!invoice.invoiceNumber.isNullOrBlank()) {
+                    DetailRow("Reikningsnúmer:", invoice.invoiceNumber!!)
+                }
                 // Date
                 DetailRow("Dagsetning:", invoice.date)
                 // Amount
