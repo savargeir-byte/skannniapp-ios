@@ -198,7 +198,31 @@ object IcelandicInvoiceParser {
         Log.d(TAG, "🏪 Finding vendor from ${lines.size} lines")
         Log.d(TAG, "   First few lines: ${lines.take(5).joinToString(" | ")}")
         
-        // Skip common receipt labels and find first line that looks like a company name
+        // FIRST: Check if any known Icelandic vendor appears anywhere in first 15 lines
+        Log.d(TAG, "   Checking for known vendors in text...")
+        for ((index, line) in lines.take(15).withIndex()) {
+            val cleanLine = line.trim().lowercase()
+            for (vendor in icelandicVendors) {
+                val vendorLower = vendor.lowercase()
+                // Check for exact match or fuzzy match (allow 1 char difference)
+                if (cleanLine == vendorLower || 
+                    cleanLine.contains(vendorLower) ||
+                    cleanLine.contains(vendorLower.replace("í", "i")) ||
+                    cleanLine.contains(vendorLower.replace("ó", "o")) ||
+                    cleanLine.contains(vendorLower.replace("ú", "u")) ||
+                    cleanLine.contains(vendorLower.replace("á", "a")) ||
+                    cleanLine.contains(vendorLower.replace("æ", "ae")) ||
+                    cleanLine.contains(vendorLower.replace("ö", "o")) ||
+                    cleanLine.contains(vendorLower.replace("þ", "th")) ||
+                    cleanLine.contains(vendorLower.replace("ð", "d"))) {
+                    Log.d(TAG, "   ✅ Known vendor matched: '$vendor' (from line $index: '${line.trim()}')")
+                    return vendor
+                }
+            }
+        }
+        
+        // FALLBACK: Skip common receipt labels and find first line that looks like a company name
+        Log.d(TAG, "   No known vendor found, searching for company name...")
         val skipPatterns = listOf(
             "kvittun", "receipt", "invoice", "reikningur", "pöntun", "order",
             "nettó", "bruttó", "samtals", "total", "upphæð", "amount",
@@ -560,7 +584,15 @@ object IcelandicInvoiceParser {
             "GARDHEIMAR" to "GARÐHEIMAR",
             "b0nus" to "bónus",
             "B0NUS" to "BÓNUS",
-            "B6NUS" to "BÓNUS"
+            "B6NUS" to "BÓNUS",
+            // Prís OCR villur
+            "PRIS" to "Prís",
+            "pris" to "Prís",
+            "Pris" to "Prís",
+            "PR1S" to "Prís",
+            "PRIS " to "Prís ",
+            "P RIS" to "Prís",
+            "P R I S" to "Prís"
         )
         
         for ((wrong, right) in icelandicFixes) {
