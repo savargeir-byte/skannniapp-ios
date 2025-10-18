@@ -34,6 +34,7 @@ import android.net.Uri
 import io.github.saeargeir.skanniapp.feedback.UserFeedbackManager
 import io.github.saeargeir.skanniapp.firebase.FirebaseDataService
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.*
 
 class MainActivity : ComponentActivity() {
@@ -54,10 +55,13 @@ class MainActivity : ComponentActivity() {
         // Initialize InvoiceStore for persistent data
         invoiceStore = InvoiceStore(this)
         
-        // Initialize enhanced services
+    // Initialize enhanced services
         firebaseDataService = FirebaseDataService()
         advancedOcrProcessor = AdvancedOcrProcessor(this)
         userFeedbackManager = UserFeedbackManager(this)
+        
+    // One-time data migration: fix invoices with 0.0 amounts/VAT or bad dates using OCR text
+    runMissingAmountsMigration()
         
         setContent {
             SkanniAppTheme {
@@ -89,8 +93,12 @@ class MainActivity : ComponentActivity() {
 
         // Function to add single note
         fun addNote(note: io.github.saeargeir.skanniapp.model.InvoiceRecord) {
+            android.util.Log.d("MainActivity", "addNote called for: ${note.vendor} - ${note.amount} kr")
             invoiceStore.add(note)
-            notes = invoiceStore.loadAll()
+            val reloadedNotes = invoiceStore.loadAll()
+            android.util.Log.d("MainActivity", "Reloaded ${reloadedNotes.size} notes from storage")
+            notes = reloadedNotes.toList() // Force new list instance for Compose recomposition
+            android.util.Log.d("MainActivity", "UI state updated with ${notes.size} notes")
         }
 
         // Function to delete note
@@ -189,15 +197,64 @@ class MainActivity : ComponentActivity() {
                             val parsedInvoice = IcelandicInvoiceParser.parseInvoiceText(scannedText)
                             android.util.Log.d("MainActivity", "Parsed: vendor=${parsedInvoice.vendor}, amount=${parsedInvoice.amount}")
                             
+                            // If parsed amount is 0 or empty vendor, the raw text might be already parsed by AI
+                            // Try to extract from formatted text (AI OCR returns formatted text)
+                            val finalVendor = if (parsedInvoice.vendor.isBlank() || parsedInvoice.vendor == "Óþekktur") {
+                                // Try to extract VENDOR: line from text
+                                val vendorMatch = Regex("VENDOR:\\s*(.+)", RegexOption.IGNORE_CASE).find(scannedText)
+                                vendorMatch?.groupValues?.get(1)?.trim() ?: parsedInvoice.vendor
+                            } else {
+                                parsedInvoice.vendor
+                            }
+                            
+                            // Prefer AI-extracted AMOUNT when present; else fall back to parser
+                            val amountFromAi = Regex("AMOUNT:\\s*([0-9,./\\s]+)", RegexOption.IGNORE_CASE)
+                                .find(scannedText)
+                                ?.groupValues?.get(1)
+                                ?.trim()
+                                ?.replace(" ", "")
+                                ?.replace(",", "")
+                                ?.replace(".", "")
+                                ?.toDoubleOrNull()
+                            val finalAmount = amountFromAi ?: parsedInvoice.amount
+                            
+                            // Prefer AI-extracted VAT when present; else fall back to parser
+                            val vatFromAi = Regex("VAT:\\s*([0-9,./\\s]+)", RegexOption.IGNORE_CASE)
+                                .find(scannedText)
+                                ?.groupValues?.get(1)
+                                ?.trim()
+                                ?.replace(" ", "")
+                                ?.replace(",", "")
+                                ?.replace(".", "")
+                                ?.toDoubleOrNull()
+                            val finalVat = vatFromAi ?: parsedInvoice.vat
+                            
+                            val dateCandidate = if (parsedInvoice.date == null || parsedInvoice.date == "none") {
+                                val dateMatch = Regex("DATE:\\s*([0-9./\\-]+)", RegexOption.IGNORE_CASE).find(scannedText)
+                                dateMatch?.groupValues?.get(1)?.trim()
+                            } else {
+                                parsedInvoice.date
+                            }
+                            val finalDate = normalizeDate(dateCandidate)
+                            
+                            val finalInvoiceNumber = if (parsedInvoice.invoiceNumber?.isBlank() != false || parsedInvoice.invoiceNumber == "none") {
+                                val receiptMatch = Regex("RECEIPT_NUMBER:\\s*(.+)", RegexOption.IGNORE_CASE).find(scannedText)
+                                receiptMatch?.groupValues?.get(1)?.trim() ?: parsedInvoice.invoiceNumber.orEmpty()
+                            } else {
+                                parsedInvoice.invoiceNumber
+                            }
+                            
+                            android.util.Log.d("MainActivity", "Final values: vendor=$finalVendor, amount=$finalAmount, vat=$finalVat")
+                            
                             val invoice = InvoiceRecord(
                                 id = invoiceId,
-                                date = parsedInvoice.date ?: java.time.LocalDate.now().toString(),
-                                monthKey = (parsedInvoice.date ?: java.time.LocalDate.now().toString()).substring(0, 7),
-                                vendor = parsedInvoice.vendor,
-                                amount = parsedInvoice.amount,
-                                vat = parsedInvoice.vat,
+                                date = finalDate,
+                                monthKey = ensureMonthKey(finalDate),
+                                vendor = finalVendor,
+                                amount = finalAmount,
+                                vat = finalVat,
                                 imagePath = cloudImageUrl ?: localImagePath,  // Cloud URL fyrst, síðan local
-                                invoiceNumber = parsedInvoice.invoiceNumber,
+                                invoiceNumber = finalInvoiceNumber,
                                 ocrText = scannedText
                             )
                             
@@ -283,7 +340,7 @@ class MainActivity : ComponentActivity() {
                 }
             )
             "notes" -> io.github.saeargeir.skanniapp.ui.NoteListScreen(
-                notes = notes.filter { it.date.startsWith(selectedMonth.toString()) },
+                notes = notes.filter { it.monthKey == selectedMonth.toString() },
                 selectedMonth = selectedMonth,
                 onMonthChange = { selectedMonth = it },
                 onBack = { navScreen = "home" },
@@ -368,6 +425,27 @@ class MainActivity : ComponentActivity() {
                 onExportJson = {
                     val jsonFile = JsonExporter.exportMonthlyReport(this@MainActivity, notes, selectedMonth.year, selectedMonth.monthValue)
                     if (jsonFile != null) JsonExporter.share(this@MainActivity, jsonFile)
+                },
+                onOpenImage = { invoice ->
+                    val path = invoice.imagePath
+                    if (!path.isNullOrBlank()) {
+                        try {
+                            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                                setDataAndType(android.net.Uri.parse(path), "image/*")
+                                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            startActivity(intent)
+                        } catch (e: Exception) {
+                            Toast.makeText(this@MainActivity, "Gat ekki opnað mynd: ${e.message}", Toast.LENGTH_SHORT).show()
+                        }
+                    } else {
+                        Toast.makeText(this@MainActivity, "Engin mynd tengd við þessa færslu", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onDelete = { invoice ->
+                    deleteNote(invoice.id)
+                    // Refresh list and keep on overview
+                    notes = invoiceStore.loadAll()
                 }
             )
             "form" -> io.github.saeargeir.skanniapp.ui.InvoiceFormScreen(
@@ -547,6 +625,96 @@ class MainActivity : ComponentActivity() {
                 title = { Text("Texti fannst") },
                 text = { Text(ocrText ?: "") }
             )
+        }
+    }
+
+    // Normalize various date formats (DD/MM/YYYY, DD.MM.YYYY, YYYY-MM-DD) to ISO yyyy-MM-dd
+    private fun normalizeDate(dateStr: String?): String {
+        if (dateStr.isNullOrBlank()) return LocalDate.now().toString()
+        val trimmed = dateStr.trim()
+        val candidates = listOf(
+            DateTimeFormatter.ofPattern("dd/MM/yyyy"),
+            DateTimeFormatter.ofPattern("dd.MM.yyyy"),
+            DateTimeFormatter.ISO_LOCAL_DATE
+        )
+        candidates.forEach { fmt ->
+            try {
+                val parsed = LocalDate.parse(trimmed.replace(' ', '0'), fmt)
+                return parsed.toString()
+            } catch (_: Exception) { }
+        }
+        // Fallback: try to interpret as yyyy-MM-dd if looks like it
+        return try {
+            LocalDate.parse(trimmed).toString()
+        } catch (_: Exception) {
+            LocalDate.now().toString()
+        }
+    }
+
+    private fun ensureMonthKey(dateIso: String): String = try {
+        dateIso.substring(0, 7)
+    } catch (_: Exception) {
+        val now = LocalDate.now().toString()
+        now.substring(0, 7)
+    }
+
+    // One-time fixer: enrich older saved invoices that have amount/vat = 0.0 or missing monthKey using their OCR text
+    private fun runMissingAmountsMigration() {
+        try {
+            val store = InvoiceStore(this)
+            val all = store.loadAll()
+            var changed = false
+            val updated = all.map { inv ->
+                var invoice = inv
+                var didChange = false
+
+                // Fix amount from OCR text if 0.0
+                if (invoice.amount == 0.0 && !invoice.ocrText.isNullOrBlank()) {
+                    val m = Regex("AMOUNT:\\s*([0-9,./\\s]+)", RegexOption.IGNORE_CASE).find(invoice.ocrText!!)
+                    val aiAmount = m?.groupValues?.get(1)
+                        ?.trim()
+                        ?.replace(" ", "")
+                        ?.replace(",", "")
+                        ?.replace(".", "")
+                        ?.toDoubleOrNull()
+                    if (aiAmount != null && aiAmount > 0) {
+                        invoice = invoice.copy(amount = aiAmount)
+                        didChange = true
+                    }
+                }
+
+                // Fix VAT from OCR text if 0.0
+                if (invoice.vat == 0.0 && !invoice.ocrText.isNullOrBlank()) {
+                    val m = Regex("VAT:\\s*([0-9,./\\s]+)", RegexOption.IGNORE_CASE).find(invoice.ocrText!!)
+                    val aiVat = m?.groupValues?.get(1)
+                        ?.trim()
+                        ?.replace(" ", "")
+                        ?.replace(",", "")
+                        ?.replace(".", "")
+                        ?.toDoubleOrNull()
+                    if (aiVat != null && aiVat >= 0) {
+                        invoice = invoice.copy(vat = aiVat)
+                        didChange = true
+                    }
+                }
+
+                // Normalize date and monthKey
+                val normalizedDate = normalizeDate(invoice.date)
+                val normalizedMonthKey = ensureMonthKey(normalizedDate)
+                if (invoice.date != normalizedDate || invoice.monthKey != normalizedMonthKey) {
+                    invoice = invoice.copy(date = normalizedDate, monthKey = normalizedMonthKey)
+                    didChange = true
+                }
+
+                if (didChange) changed = true
+                invoice
+            }
+            if (changed) {
+                store.saveAll(updated)
+                android.util.Log.d("MainActivity", "Migration: Updated ${updated.size} invoices where needed")
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("MainActivity", "Migration failed", e)
         }
     }
 

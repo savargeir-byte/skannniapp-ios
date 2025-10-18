@@ -32,7 +32,9 @@ fun OverviewScreen(
     onMonthChange: (YearMonth) -> Unit,
     onBack: () -> Unit,
     onExportCsv: () -> Unit,
-    onExportJson: () -> Unit = {}
+    onExportJson: () -> Unit = {},
+    onOpenImage: (InvoiceRecord) -> Unit = {},
+    onDelete: (InvoiceRecord) -> Unit = {}
 ) {
     var expandedInvoice by remember { mutableStateOf<InvoiceRecord?>(null) }
     var showMenu by remember { mutableStateOf(false) }
@@ -321,7 +323,14 @@ fun OverviewScreen(
     expandedInvoice?.let { invoice ->
         ExpandedInvoiceDialog(
             invoice = invoice,
-            onDismiss = { expandedInvoice = null }
+            onDismiss = { expandedInvoice = null },
+            onOpenImage = {
+                onOpenImage(invoice)
+            },
+            onDelete = {
+                onDelete(invoice)
+                expandedInvoice = null
+            }
         )
     }
 }
@@ -404,8 +413,12 @@ private fun InvoiceItem(
 @Composable
 private fun ExpandedInvoiceDialog(
     invoice: InvoiceRecord,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onOpenImage: () -> Unit,
+    onDelete: () -> Unit
 ) {
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.fillMaxWidth(0.95f),
@@ -433,22 +446,51 @@ private fun ExpandedInvoiceDialog(
             ) {
                 // Company/Vendor
                 DetailRow("Fyrirtæki:", invoice.vendor)
-                
                 // Date
                 DetailRow("Dagsetning:", invoice.date)
-                
                 // Amount
                 DetailRow("Upphæð:", "${"%.2f".format(invoice.amount)} kr")
-                
                 // VAT
                 DetailRow("VSK:", "${"%.2f".format(invoice.vat)} kr")
-                
                 // Total
                 DetailRow(
-                    "Heildarupphæð:", 
+                    "Heildarupphæð:",
                     "${"%.2f".format(invoice.amount + invoice.vat)} kr",
                     isTotal = true
                 )
+
+                // Bottom action buttons row (left side): View Image and Delete
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.Start,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // View Image button
+                    FilledTonalIconButton(
+                        onClick = onOpenImage,
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = Color(0xFFE8F5E9), // light green bg
+                            contentColor = Color(0xFF2E7D32) // green icon
+                        )
+                    ) {
+                        Icon(Icons.Default.Image, contentDescription = "Skoða mynd")
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    // Delete button (red X)
+                    FilledIconButton(
+                        onClick = { showDeleteConfirm = true },
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = Color(0xFFFFEBEE), // light red bg
+                            contentColor = Color(0xFFD32F2F) // red icon
+                        )
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = "Eyða")
+                    }
+                }
             }
         },
         confirmButton = {
@@ -465,6 +507,41 @@ private fun ExpandedInvoiceDialog(
         titleContentColor = Color(0xFF2E7D32),
         textContentColor = Color(0xFF2E7D32)
     )
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = {
+                Text("Staðfesting", fontWeight = FontWeight.Bold, color = Color(0xFFD32F2F))
+            },
+            text = {
+                Text("Ertu viss um að þú viljir eyða færslu?", color = Color(0xFF2E7D32))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDelete()
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFD32F2F))
+                ) {
+                    Text("Já!")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDeleteConfirm = false },
+                    colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF2E7D32))
+                ) {
+                    Text("Nei!")
+                }
+            },
+            containerColor = Color.White,
+            titleContentColor = Color(0xFFD32F2F),
+            textContentColor = Color(0xFF2E7D32)
+        )
+    }
 }
 
 @Composable
