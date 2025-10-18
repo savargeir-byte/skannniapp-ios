@@ -94,6 +94,7 @@ class MainActivity : ComponentActivity() {
         var showScanner by remember { mutableStateOf(false) }
         var showBatchScanner by remember { mutableStateOf(false) }
         var showAbout by remember { mutableStateOf(false) }  // Nýtt fyrir Um forritið
+        var showHelp by remember { mutableStateOf(false) }  // Nýtt fyrir Hjálp
     var autoStartScan by remember { mutableStateOf(false) }  // Nýtt fyrir sjálfvirkt skann
     var processingActive by remember { mutableStateOf(false) } // Bakvinnsla í gangi
         var ocrText by remember { mutableStateOf<String?>(null) }
@@ -142,6 +143,10 @@ class MainActivity : ComponentActivity() {
         } else if (showAbout) {
             io.github.saeargeir.skanniapp.ui.AboutScreen(
                 onBack = { showAbout = false }
+            )
+        } else if (showHelp) {
+            io.github.saeargeir.skanniapp.ui.HelpScreen(
+                onBack = { showHelp = false }
             )
         } else if (showBatchScanner) {
             io.github.saeargeir.skanniapp.ui.scanner.BatchScannerScreen(
@@ -372,6 +377,7 @@ class MainActivity : ComponentActivity() {
                 },
                 onMenu = { navScreen = "settings" },
                 onAbout = { showAbout = true },  // Opna Um forritið skjá
+                onHelp = { showHelp = true },  // Opna Hjálp skjá
                 onLogout = { 
                     // Clear all data and go back to login/home
                     updateNotes(emptyList())

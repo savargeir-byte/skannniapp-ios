@@ -37,6 +37,7 @@ fun SkanniHomeScreen(
     onMenu: () -> Unit,
     onLogout: () -> Unit = {},
     onAbout: () -> Unit = {},  // Nýtt fyrir "Um forritið"
+    onHelp: () -> Unit = {},  // Nýtt fyrir "Hjálp"
     // New callbacks
     onExportCsv: () -> Unit = {},
     onExportJson: () -> Unit = {},
@@ -198,7 +199,7 @@ fun SkanniHomeScreen(
                     text = { Text("Hjálp") },
                     onClick = {
                         showSettingsMenu = false
-                        // Handle help screen
+                        onHelp()
                     },
                     leadingIcon = {
                         Icon(Icons.AutoMirrored.Filled.Help, contentDescription = null)
