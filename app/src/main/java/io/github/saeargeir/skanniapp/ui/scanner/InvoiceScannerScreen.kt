@@ -521,84 +521,23 @@ fun InvoiceScannerScreen(
             // }
             
             
-            // Top logo
-            Row(
+            // Top-right: Flash/Torch button only  
+            FilledIconButton(
+                onClick = { setTorch(!torchEnabled) },
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .align(Alignment.TopEnd)
+                    .padding(16.dp)
             ) {
                 Icon(
-                    Icons.Default.Receipt,
-                    contentDescription = "SkanniApp",
-                    modifier = Modifier.size(32.dp),
-                    tint = Color.White
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "SkanniApp",
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    Icons.Default.Bolt, 
+                    contentDescription = "Kveikja/Slökkva ljósi", 
+                    tint = if (torchEnabled) MaterialTheme.colorScheme.primary else Color.Gray
                 )
             }
             
-            // Top-right controls
-            Row(modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)) {
-                // Toggle crop overlay
-                FilledIconButton(
-                    onClick = { showCropOverlay = !showCropOverlay },
-                    modifier = Modifier.padding(end = 8.dp)
-                ) {
-                    Icon(
-                        Icons.Default.CenterFocusStrong, 
-                        contentDescription = "Sýna/fela skurðkassa",
-                        tint = if (showCropOverlay) MaterialTheme.colorScheme.primary else Color.Gray
-                    )
-                }
-                
-                FilledIconButton(onClick = { setTorch(!torchEnabled) }) {
-                    Icon(
-                        Icons.Default.Bolt, 
-                        contentDescription = "Kveikja/Slökkva ljósi", 
-                        tint = if (torchEnabled) MaterialTheme.colorScheme.primary else Color.Gray
-                    )
-                }
-            }
-            
-            // Status display and quick actions
+            // Simple large scan button at bottom
             if (!processingImage) {
-                Card(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 16.dp, vertical = 120.dp)
-                        .fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = liveStatus,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium
-                        )
-                        
-                        if (detectedVendor.isNotEmpty() && detectedAmount.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "$detectedVendor - $detectedAmount",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
+                Button(
                                 onClick = {
                                     // Manual capture - take picture and analyze it
                                     if (imageCapture != null && !processingImage && !captureInProgress) {
@@ -661,15 +600,28 @@ fun InvoiceScannerScreen(
                                         )
                                     }
                                 },
-                                enabled = !processingImage && !captureInProgress
+                                enabled = !processingImage && !captureInProgress,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = 32.dp)
+                                    .fillMaxWidth(0.85f)
+                                    .height(64.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary
+                                )
                             ) {
-                                Icon(Icons.Default.Camera, contentDescription = null)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Taka mynd")
+                                Icon(
+                                    Icons.Default.Camera, 
+                                    contentDescription = null,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    "SKANNA NÓTU",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
-                        }
-                    }
-                }
             }
             
             // Processing overlay
