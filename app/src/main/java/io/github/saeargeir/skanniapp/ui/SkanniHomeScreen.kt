@@ -522,16 +522,6 @@ fun SkanniHomeScreen(
             Spacer(modifier = Modifier.height(24.dp))
         }
         
-        // Simple floating action button for menu
-        FloatingActionButton(
-            onClick = onMenu,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp)
-        ) {
-            Icon(Icons.Default.Menu, contentDescription = "Menu")
-        }
-        
         // Background processing indicator overlay
         if (isBackgroundProcessing || showProcessingSuccess) {
             BackgroundProcessingIndicator(
