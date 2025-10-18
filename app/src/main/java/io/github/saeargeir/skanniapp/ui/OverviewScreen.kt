@@ -22,6 +22,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
 import io.github.saeargeir.skanniapp.model.InvoiceRecord
 import java.time.YearMonth
 
@@ -54,6 +57,8 @@ fun OverviewScreen(
     val sheetState = rememberModalBottomSheetState()
     var showSheet by remember { mutableStateOf(false) }
     var expandedInvoice by remember { mutableStateOf<InvoiceRecord?>(null) }
+    var showImageViewer by remember { mutableStateOf(false) }
+    var selectedImagePath by remember { mutableStateOf<String?>(null) }
 
     Box(
         modifier = Modifier
@@ -314,7 +319,8 @@ fun OverviewScreen(
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(bottom = 8.dp)
                     ) {
-                        items(monthNotes) { invoice ->
+                        // Raða eftir ID (timestamp) - nýjasta efst
+                        items(monthNotes.sortedByDescending { it.id }) { invoice ->
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -369,11 +375,24 @@ fun OverviewScreen(
             invoice = invoice,
             onDismiss = { expandedInvoice = null },
             onOpenImage = {
-                onOpenImage(invoice)
+                // Opna mynd í ImageViewerDialog í staðinn fyrir Intent
+                selectedImagePath = invoice.imagePath
+                showImageViewer = true
             },
             onDelete = {
                 onDelete(invoice)
                 expandedInvoice = null
+            }
+        )
+    }
+    
+    // Image Viewer Dialog
+    if (showImageViewer && selectedImagePath != null) {
+        ImageViewerDialog(
+            imagePath = selectedImagePath!!,
+            onDismiss = {
+                showImageViewer = false
+                selectedImagePath = null
             }
         )
     }
@@ -614,5 +633,54 @@ private fun DetailRow(
             fontWeight = if (isTotal) FontWeight.Bold else FontWeight.Normal,
             color = if (isTotal) Color(0xFF4CAF50) else Color(0xFF2E7D32)
         )
+    }
+}
+
+@Composable
+private fun ImageViewerDialog(
+    imagePath: String,
+    onDismiss: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true,
+            usePlatformDefaultWidth = false
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .clickable { onDismiss() }
+        ) {
+            // Close button at top right
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(16.dp)
+                    .background(Color.White.copy(alpha = 0.3f), RoundedCornerShape(50))
+            ) {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = "Loka",
+                    tint = Color.White
+                )
+            }
+            
+            // Image with Coil - handles both local files and URLs
+            AsyncImage(
+                model = imagePath,
+                contentDescription = "Reikningur",
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable { /* Absorb clicks */ },
+                contentScale = ContentScale.Fit,
+                error = painterResource(android.R.drawable.ic_menu_report_image),
+                placeholder = painterResource(android.R.drawable.ic_menu_gallery)
+            )
+        }
     }
 }
