@@ -28,6 +28,9 @@ import io.github.saeargeir.skanniapp.utils.JsonExporter
 import io.github.saeargeir.skanniapp.data.InvoiceStore
 import io.github.saeargeir.skanniapp.model.InvoiceRecord
 import io.github.saeargeir.skanniapp.ocr.AdvancedOcrProcessor
+import io.github.saeargeir.skanniapp.storage.CloudImageStorage
+import android.graphics.BitmapFactory
+import android.net.Uri
 import io.github.saeargeir.skanniapp.feedback.UserFeedbackManager
 import io.github.saeargeir.skanniapp.firebase.FirebaseDataService
 import java.time.LocalDate
@@ -130,15 +133,53 @@ class MainActivity : ComponentActivity() {
                     
                     // Vista reikninginn í bakgrunni
                     lifecycleScope.launch {
+                        val invoiceId = System.currentTimeMillis()
+                        var localImagePath = imageUri?.toString() ?: ""
+                        var cloudImageUrl: String? = null
+                        
+                        // Vista mynd í Firebase Cloud Storage ef við erum með authenticated user
+                        if (auth?.currentUser != null && imageUri != null) {
+                            try {
+                                // Lesa mynd úr Uri
+                                val inputStream = contentResolver.openInputStream(imageUri)
+                                val bitmap = BitmapFactory.decodeStream(inputStream)
+                                inputStream?.close()
+                                
+                                if (bitmap != null) {
+                                    // Vista bæði locally og í cloud
+                                    val (localPath, cloudUrl) = CloudImageStorage.saveInvoiceImageBoth(
+                                        this@MainActivity,
+                                        bitmap,
+                                        invoiceId
+                                    )
+                                    
+                                    localImagePath = localPath ?: localImagePath
+                                    cloudImageUrl = cloudUrl
+                                    
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        "Mynd vistuð í skýið ☁️",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            } catch (e: Exception) {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Villa við að vista mynd: ${e.message}",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                        
                         val parsedInvoice = IcelandicInvoiceParser.parseInvoiceText(scannedText)
                         val invoice = InvoiceRecord(
-                            id = System.currentTimeMillis(),
+                            id = invoiceId,
                             date = parsedInvoice.date ?: java.time.LocalDate.now().toString(),
                             monthKey = (parsedInvoice.date ?: java.time.LocalDate.now().toString()).substring(0, 7),
                             vendor = parsedInvoice.vendor,
                             amount = parsedInvoice.amount,
                             vat = parsedInvoice.vat,
-                            imagePath = imageUri?.toString() ?: "",
+                            imagePath = cloudImageUrl ?: localImagePath,  // Cloud URL fyrst, síðan local
                             invoiceNumber = parsedInvoice.invoiceNumber,
                             ocrText = scannedText
                         )
