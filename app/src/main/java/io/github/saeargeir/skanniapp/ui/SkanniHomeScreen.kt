@@ -507,36 +507,19 @@ fun SkanniHomeScreen(
 
             Spacer(modifier = Modifier.weight(1f))
 
-            // Logo neðst
+            // Logo neðst - ICE Veflausnir
             Image(
-                painter = painterResource(io.github.saeargeir.skanniapp.R.drawable.logo),
+                painter = painterResource(io.github.saeargeir.skanniapp.R.drawable.splash_logo),
                 contentDescription = "ICE Veflausnir Logo",
                 modifier = Modifier
-                    .fillMaxWidth(0.6f)
-                    .height(80.dp)
+                    .fillMaxWidth(0.7f)
+                    .height(100.dp)
                     .align(Alignment.CenterHorizontally)
-                    .padding(bottom = 16.dp),
-                contentScale = ContentScale.Fit,
-                alpha = 0.9f
+                    .padding(bottom = 24.dp),
+                contentScale = ContentScale.Fit
             )
 
-            // Menu button at bottom
-            TextButton(
-                onClick = onMenu,
-                colors = ButtonDefaults.textButtonColors(
-                    contentColor = Color.White.copy(alpha = 0.8f)
-                )
-            ) {
-                Icon(
-                    Icons.Default.Menu,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Valmynd", fontSize = 16.sp)
-            }
-
-            Spacer(modifier = Modifier.height(48.dp))
+            Spacer(modifier = Modifier.height(24.dp))
         }
         
         // Simple floating action button for menu
