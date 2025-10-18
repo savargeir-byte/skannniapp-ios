@@ -345,7 +345,10 @@ class MainActivity : ComponentActivity() {
                 notes = notes,
                 selectedMonth = selectedMonth,
                 onMonthChange = { selectedMonth = it },
-                onBack = { navScreen = "home" },
+                onBack = {
+                    autoStartScan = false // Slökkva á sjálfvirkri skönnun þegar farið er til baka
+                    navScreen = "home"
+                },
                 onExportCsv = {
                     val csvFile = CsvExporter.exportMonthlyInvoiceReport(this@MainActivity, notes, selectedMonth.year, selectedMonth.monthValue)
                     if (csvFile != null) CsvExporter.shareViaCsv(this@MainActivity, csvFile)

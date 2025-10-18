@@ -522,7 +522,7 @@ private fun ExpandedInvoiceDialog(
                 // Total
                 DetailRow(
                     "Heildarupphæð:",
-                    "${"%.2f".format(invoice.amount + invoice.vat)} kr",
+                    "${"%.2f".format(invoice.amount)} kr",
                     isTotal = true
                 )
 

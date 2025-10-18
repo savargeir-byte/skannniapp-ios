@@ -48,44 +48,52 @@ object IcelandicInvoiceParser {
         "Já.is", "Origo", "Aha.is", "Amazon", "Advania", "Nova"
     )
     
-        private val amountPatterns = listOf(
+    private val amountPatterns = listOf(
         // Íslenskir patterns - priority order (most specific first)
         Pattern.compile("samtals:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("alls:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE), 
+        Pattern.compile("alls:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
         Pattern.compile("heildarupphæð:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
         Pattern.compile("til\\s+greiðslu:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
         Pattern.compile("að\\s+greiða:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
         Pattern.compile("greiðsla:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
-        
+
         // Total variants
         Pattern.compile("total:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
         Pattern.compile("sum:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
-        
+
         // Reversed patterns (amount before label) - IMPROVED FOR ICELANDIC RECEIPTS
         Pattern.compile("([0-9]{1,2}\\.[0-9]{3})\\s*samtals", Pattern.CASE_INSENSITIVE),
         Pattern.compile("([0-9]{1,3}\\.[0-9]{3})\\s*alls", Pattern.CASE_INSENSITIVE),
         Pattern.compile("([0-9., ]+)\\s*kr\\s*samtals", Pattern.CASE_INSENSITIVE),
         Pattern.compile("([0-9., ]+)\\s*kr\\s*alls", Pattern.CASE_INSENSITIVE),
         Pattern.compile("([0-9., ]+)\\s*kr\\s*total", Pattern.CASE_INSENSITIVE),
-        
+
+        // NÝTT: Leyfa ekkert eða bil á milli tölu og 'kr' (t.d. 3.992kr eða 3.992 kr)
+        Pattern.compile("([0-9]{1,3}[.,][0-9]{3})\\s*kr", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("([0-9]{1,3}[.,][0-9]{3})kr", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("([0-9]{1,2},[0-9]{3})\\s*kr", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("([0-9]{1,2},[0-9]{3})kr", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("([0-9]{1,4})\\s*kr", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("([0-9]{1,4})kr", Pattern.CASE_INSENSITIVE),
+
         // Stand-alone amounts on line (common in Icelandic receipts)
         Pattern.compile("^\\s*([0-9]{1,3}\\.[0-9]{3})\\s*$", Pattern.MULTILINE),
         Pattern.compile("^\\s*([0-9]{1,2},[0-9]{3})\\s*$", Pattern.MULTILINE),
-        
+
         // ISK variants
         Pattern.compile("samtals\\s*isk:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
         Pattern.compile("total\\s*isk:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
         Pattern.compile("isk:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
-        
+
         // Credit card patterns
         Pattern.compile("kort:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
         Pattern.compile("debet:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
         Pattern.compile("kredit:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
-        
+
         // Amount label patterns
         Pattern.compile("upphæð:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
         Pattern.compile("amount:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
-        
+
         // Without kr (less reliable, used last)
         Pattern.compile("samtals:?\\s*([0-9., ]{4,})", Pattern.CASE_INSENSITIVE),
         Pattern.compile("total:?\\s*([0-9., ]{4,})", Pattern.CASE_INSENSITIVE)
