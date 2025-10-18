@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
         var navScreen by remember { mutableStateOf("home") }
         var showScanner by remember { mutableStateOf(false) }
         var showBatchScanner by remember { mutableStateOf(false) }
+        var showAbout by remember { mutableStateOf(false) }  // Nýtt fyrir Um forritið
         var autoStartScan by remember { mutableStateOf(false) }  // Nýtt fyrir sjálfvirkt skann
         var ocrText by remember { mutableStateOf<String?>(null) }
         var currentInvoice by remember { mutableStateOf<io.github.saeargeir.skanniapp.model.InvoiceRecord?>(null) }
@@ -121,6 +122,10 @@ class MainActivity : ComponentActivity() {
                 authService = authService,
                 onAuthSuccess = { showAuth = false }
             )
+        } else if (showAbout) {
+            io.github.saeargeir.skanniapp.ui.AboutScreen(
+                onBack = { showAbout = false }
+            )
         } else if (showBatchScanner) {
             io.github.saeargeir.skanniapp.ui.scanner.BatchScannerScreen(
                 onComplete = { batchData ->
@@ -138,7 +143,7 @@ class MainActivity : ComponentActivity() {
                     showScanner = false
                     navScreen = "home"
                     
-                    // Vista reikninginn í bakgrunni - ÞÖGULT
+                    // Vista reikninginn í bakgrunni - ÞÖGULT, engin toast fyrr en búið er
                     lifecycleScope.launch {
                         try {
                             android.util.Log.d("MainActivity", "=== STARTING INVOICE PROCESSING ===")
@@ -277,6 +282,13 @@ class MainActivity : ComponentActivity() {
                             
                             android.util.Log.d("MainActivity", "=== INVOICE PROCESSING COMPLETE ===")
                             
+                            // Láta notanda vita að við séum búin
+                            Toast.makeText(
+                                this@MainActivity,
+                                "✅ Reikningur vistaður!",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                            
                             // NÚ triggera græna hringinn - EFTIR að öll vinnsla er lokið
                             autoStartScan = true
                             
@@ -305,6 +317,7 @@ class MainActivity : ComponentActivity() {
                     if (csvFile != null) CsvExporter.sendViaEmail(this@MainActivity, csvFile)
                 },
                 onMenu = { navScreen = "settings" },
+                onAbout = { showAbout = true },  // Opna Um forritið skjá
                 onLogout = { 
                     // Clear all data and go back to login/home
                     updateNotes(emptyList())

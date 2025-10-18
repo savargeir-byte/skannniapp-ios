@@ -10,7 +10,7 @@ object IcelandicInvoiceParser {
     private val icelandicVendors = listOf(
         // Matvöruverslanir
         "Bónus", "Nettó", "Krónan", "Hagkaup", "Costco", "Kea", "Rúmfatalagerinn",
-        "10-11", "Krambúðin", "Samkaup", "ÁTVR", "Vínbúðin",
+        "10-11", "Krambúðin", "Samkaup", "ÁTVR", "Vínbúðin", "Prís",
         
         // Veitingastaðir og skyndibitastaðir
         "Nonnabiti", "Nonni", "Subway", "McDonald's", "KFC", "Domino's", 
@@ -197,59 +197,54 @@ object IcelandicInvoiceParser {
         Log.d(TAG, "🏪 Finding vendor from ${lines.size} lines")
         Log.d(TAG, "   First few lines: ${lines.take(5).joinToString(" | ")}")
         
-        // Check first few lines for known vendors
-        for ((index, line) in lines.take(8).withIndex()) {
-            val cleanLine = line.trim().lowercase()
+        // Skip common receipt labels and find first line that looks like a company name
+        val skipPatterns = listOf(
+            "kvittun", "receipt", "invoice", "reikningur", "pöntun", "order",
+            "nettó", "bruttó", "samtals", "total", "upphæð", "amount",
+            "vsk", "vat", "tax", "moms", "dags", "date", "tíma", "time"
+        )
+        
+        for ((index, line) in lines.take(10).withIndex()) {
+            val cleanLine = line.trim()
+            val lowerLine = cleanLine.lowercase()
+            
             Log.v(TAG, "   Line $index: '$cleanLine'")
             
-            // Exact matches first
-            for (vendor in icelandicVendors) {
-                if (cleanLine.contains(vendor.lowercase())) {
-                    Log.d(TAG, "   ✅ Vendor found: '$vendor' in line $index")
-                    return vendor
-                }
+            // Skip empty lines
+            if (cleanLine.isBlank()) continue
+            
+            // Skip lines with only numbers or special characters
+            if (cleanLine.matches(Regex("^[0-9\\s.,:;/\\-]+$"))) {
+                Log.v(TAG, "     Skipped: only numbers/symbols")
+                continue
             }
             
-            // Partial matches for common abbreviations
-            when {
-                cleanLine.contains("nonni") || cleanLine.contains("nonna") -> return "Nonnabiti"
-                cleanLine.contains("sport") && cleanLine.contains("24") -> return "Sport24"
-                cleanLine.contains("gardheimar") || cleanLine.contains("garðheimar") -> return "Garðheimar"
-                cleanLine.contains("bonus") -> return "Bónus"
-                cleanLine.contains("netto") -> return "Nettó"
-                cleanLine.contains("kronan") -> return "Krónan"
-                cleanLine.contains("hagkaup") -> return "Hagkaup"
-                cleanLine.contains("n1") || cleanLine.contains("n-1") -> return "N1"
-                cleanLine.contains("olis") || cleanLine.contains("olís") -> return "Olís"
-                cleanLine.contains("orkan") -> return "Orkan"
-                cleanLine.contains("10-11") || cleanLine.contains("10/11") -> return "10-11"
-                cleanLine.contains("mcdonalds") || cleanLine.contains("mcdonald") -> return "McDonald's"
-                cleanLine.contains("subway") -> return "Subway"
-                cleanLine.contains("dominos") || cleanLine.contains("domino") -> return "Domino's"
-                cleanLine.contains("kfc") -> return "KFC"
-                cleanLine.contains("byko") -> return "Byko"
-                cleanLine.contains("husasmidjan") || cleanLine.contains("húsasmiðjan") -> return "Húsasmiðjan"
-                cleanLine.contains("ikea") -> return "IKEA"
-                cleanLine.contains("elko") -> return "Elko"
-                cleanLine.contains("siminn") || cleanLine.contains("síminn") -> return "Síminn"
-                cleanLine.contains("vodafone") -> return "Vodafone"
-                cleanLine.contains("nova") -> return "Nova"
+            // Skip dates
+            if (cleanLine.matches(Regex(".*\\d{2}[./]\\d{2}[./]\\d{2,4}.*"))) {
+                Log.v(TAG, "     Skipped: date pattern")
+                continue
+            }
+            
+            // Skip amounts (large numbers with thousand separators)
+            if (cleanLine.matches(Regex(".*\\d{1,3}[.,]\\d{3}.*"))) {
+                Log.v(TAG, "     Skipped: amount pattern")
+                continue
+            }
+            
+            // Skip common receipt labels
+            if (skipPatterns.any { lowerLine.contains(it) }) {
+                Log.v(TAG, "     Skipped: receipt label")
+                continue
+            }
+            
+            // Valid company name should be 2-50 characters
+            if (cleanLine.length in 2..50) {
+                Log.d(TAG, "   ✅ Vendor found: '$cleanLine' in line $index")
+                return cleanLine
             }
         }
         
-        // Try to extract company name from first non-empty line that looks like a company name
-        val firstLine = lines.firstOrNull { 
-            it.isNotBlank() && 
-            it.length > 2 && 
-            it.length < 50 &&
-            !it.matches(Regex(".*\\d{2}[./]\\d{2}[./]\\d{2,4}.*")) && // Skip dates
-            !it.matches(Regex(".*\\d{1,3}[.,]\\d{3}.*")) // Skip amounts
-        }
-        
-        if (firstLine != null) {
-            return firstLine.trim()
-        }
-        
+        Log.d(TAG, "   ⚠️ No vendor found, using default")
         return "Óþekkt seljandi"
     }
     

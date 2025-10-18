@@ -36,6 +36,7 @@ fun SkanniHomeScreen(
     onSendExcel: () -> Unit,
     onMenu: () -> Unit,
     onLogout: () -> Unit = {},
+    onAbout: () -> Unit = {},  // Nýtt fyrir "Um forritið"
     // New callbacks
     onExportCsv: () -> Unit = {},
     onExportJson: () -> Unit = {},
@@ -85,31 +86,15 @@ fun SkanniHomeScreen(
         showExportActions = true
     }
     
-    // Simulation of background processing when returning from camera
+    // Sýna græna checkmark þegar vinnsla er lokið (raunveruleg vinnsla í MainActivity)
     LaunchedEffect(autoStartScan) {
         if (autoStartScan) {
-            // Start background processing simulation
-            isBackgroundProcessing = true
-            backgroundProcessingStage = "Læsir texta úr mynd..."
-            
-            // Simulate OCR processing time
-            kotlinx.coroutines.delay(2000)
-            backgroundProcessingStage = "Vistar í skýið..."
-            
-            kotlinx.coroutines.delay(1500)
-            backgroundProcessingStage = "Vistar reikninginn..."
-            
-            kotlinx.coroutines.delay(1000)
-            
-            // Show success indicator
-            isBackgroundProcessing = false
+            // Sýna strax success
             showProcessingSuccess = true
-            backgroundProcessingStage = "✅ Afgreitt!"
             
-            // Hide success after 2 seconds - EKKI byrja aftur sjálfkrafa
-            kotlinx.coroutines.delay(2000)
+            // Fela success eftir 3 sekúndur
+            kotlinx.coroutines.delay(3000)
             showProcessingSuccess = false
-            // Fjarlægt: onScan() - Byrjar EKKI næsta skann sjálfkrafa
         }
     }
     
@@ -169,7 +154,7 @@ fun SkanniHomeScreen(
                     text = { Text("Um forritið") },
                     onClick = {
                         showSettingsMenu = false
-                        // Handle about screen
+                        onAbout()
                     },
                     leadingIcon = {
                         Icon(Icons.Default.Info, contentDescription = null)
