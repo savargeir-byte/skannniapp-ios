@@ -137,9 +137,8 @@ class MainActivity : ComponentActivity() {
                     // Fara STRAX á forsíðu eftir að mynd er tekin
                     showScanner = false
                     navScreen = "home"
-                    // EKKI setja autoStartScan = true hér! Gerist í enda vinnslunnar
                     
-                    // Vista reikninginn í bakgrunni
+                    // Vista reikninginn í bakgrunni - ÞÖGULT
                     lifecycleScope.launch {
                         try {
                             android.util.Log.d("MainActivity", "=== STARTING INVOICE PROCESSING ===")
