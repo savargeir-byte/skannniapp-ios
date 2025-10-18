@@ -203,13 +203,16 @@ class MainActivity : ComponentActivity() {
                             
                             // If parsed amount is 0 or empty vendor, the raw text might be already parsed by AI
                             // Try to extract from formatted text (AI OCR returns formatted text)
-                            val finalVendor = if (parsedInvoice.vendor.isBlank() || parsedInvoice.vendor == "Óþekktur") {
-                                // Try to extract VENDOR: line from text
-                                val vendorMatch = Regex("VENDOR:\\s*(.+)", RegexOption.IGNORE_CASE).find(scannedText)
-                                vendorMatch?.groupValues?.get(1)?.trim() ?: parsedInvoice.vendor
-                            } else {
-                                parsedInvoice.vendor
-                            }
+                            val isUnknownVendor = parsedInvoice.vendor.isBlank() ||
+                                    parsedInvoice.vendor.equals("Óþekktur", ignoreCase = true) ||
+                                    parsedInvoice.vendor.equals("Óþekkt seljandi", ignoreCase = true) ||
+                                    parsedInvoice.vendor.contains("óþekkt", ignoreCase = true)
+                            val finalVendor = if (isUnknownVendor) {
+                                // Try to extract VENDOR: line from AI-formatted text
+                                val vendorMatch = Regex("^VENDOR:\\s*(.+)$", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+                                    .find(scannedText)
+                                vendorMatch?.groupValues?.get(1)?.trim()?.ifBlank { "Óþekkt seljandi" } ?: "Óþekkt seljandi"
+                            } else parsedInvoice.vendor
                             
                             // Prefer AI-extracted AMOUNT when present; else fall back to parser
                             val amountFromAi = Regex("AMOUNT:\\s*([0-9,./\\s]+)", RegexOption.IGNORE_CASE)
@@ -282,12 +285,18 @@ class MainActivity : ComponentActivity() {
                             
                             android.util.Log.d("MainActivity", "=== INVOICE PROCESSING COMPLETE ===")
                             
-                            // Láta notanda vita að við séum búin
-                            Toast.makeText(
-                                this@MainActivity,
-                                "✅ Reikningur vistaður!",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            // Haptic feedback: stutt titringur þegar græni hringurinn birtist
+                            try {
+                                val vibrator = getSystemService(android.content.Context.VIBRATOR_SERVICE) as android.os.Vibrator
+                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                                    vibrator.vibrate(android.os.VibrationEffect.createOneShot(60, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+                                } else {
+                                    @Suppress("DEPRECATION")
+                                    vibrator.vibrate(60)
+                                }
+                            } catch (v: Exception) {
+                                android.util.Log.w("MainActivity", "VIBRATE failed: ${v.message}")
+                            }
                             
                             // NÚ triggera græna hringinn - EFTIR að öll vinnsla er lokið
                             autoStartScan = true
