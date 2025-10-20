@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="is">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SkanniApp – Persónuverndarstefna</title>
+    <style>
+      body { font: 16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif; margin: 24px; color: #222; background: #f8f9fa; }
+      .container { max-width: 800px; margin: 0 auto; background: white; padding: 40px; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,0.1); }
+      h1,h2 { line-height: 1.25; color: #4CAF50; }
+      h1 { font-size: 2em; margin-bottom: 8px; }
+      h2 { font-size: 1.3em; margin-top: 32px; margin-bottom: 16px; }
+      p, li { line-height: 1.6; }
+      code { background:#f6f8fa; padding:2px 6px; border-radius:4px; }
+      a { color:#2b6cb0; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      .card { background:#f8f9fa; border:1px solid #e9ecef; border-radius:8px; padding:20px; margin: 20px 0; }
+      .muted { color:#666; font-size: 0.9em; }
+      .highlight { background: #e8f5e8; padding: 16px; border-radius: 8px; border-left: 4px solid #4CAF50; }
+      ul { padding-left: 20px; }
+      li { margin-bottom: 8px; }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>🛡️ Persónuverndarstefna – SkanniApp</h1>
+      <p class="muted">Síðast uppfært: <strong>20. október 2025</strong></p>
+
+      <div class="highlight">
+        <p><strong>📱 SkanniApp</strong> er einfalt reikninga-/nótuskanna forrit. Það vinnur texta úr myndum með
+          <strong>OCR</strong> og hjálpar til við að taka saman upphæðir og VSK. Gögn eru unnin og geymd
+          á <strong>tækinu þínu</strong> nema þú veljir sjálf(ur) að flytja þau út eða deila.</p>
+      </div>
+
+      <h2>📊 Hvað safnar appið?</h2>
+      <ul>
+        <li><strong>📸 Myndir af reikningum</strong>: Vistaðar staðbundið í innri geymslu appsins. Þú getur eytt þeim í appinu.</li>
+        <li><strong>🤖 OCR texti</strong>: Lesinn á tækinu með Google ML Kit. Engin sending til okkar netþjóna.</li>
+        <li><strong>☁️ Cloud geymsla</strong>: Ef þú velur Firebase innskráningu eru gögn vistuð í þínum persónulega Firebase reikningi.</li>
+        <li><strong>📤 Útflutningur</strong>: Ef þú velur er hægt að búa til CSV/Excel og deila handvirkt (tölvupóstur o.fl.).</li>
+      </ul>
+
+      <h2>🚫 Hvað gerum við EKKI?</h2>
+      <ul>
+        <li>❌ Engar auglýsingar og engin notkun á <code>Advertising ID</code></li>
+        <li>❌ Engin miðlun gagna til þriðju aðila</li>
+        <li>❌ Engin fjarnotkun á gögnum nema þú veljir sjálf(ur) útflutning</li>
+        <li>❌ Engin persónuleg gögn safnað fyrir utan tölvupóstfang fyrir innskráningu</li>
+      </ul>
+
+      <h2>🔐 Heimildir og öryggi</h2>
+      <div class="card">
+        <h3>📱 App heimildir:</h3>
+        <ul>
+          <li><strong>🎥 Myndavél</strong> – til að taka mynd af nótu/reikningi</li>
+          <li><strong>💾 Geymsla</strong> – til að vista myndir og skjöl sem þú biður um að búa til</li>
+          <li><strong>🌐 Internet</strong> – fyrir Firebase cloud sync (valfrjálst)</li>
+        </ul>
+        
+        <h3>🛡️ Öryggi:</h3>
+        <ul>
+          <li>Öll gögn eru dulkóðuð bæði í flutningi og hvíld</li>
+          <li>Firebase notar Google's öryggisstöðla</li>
+          <li>Þú getur eytt öllum gögnum hvenær sem er</li>
+        </ul>
+      </div>
+
+      <h2>🏭 Vinnslustaður</h2>
+      <p>OCR keyrir á tækinu með stuðningi frá Google Play þjónustu. SkanniApp notar ekki eigin
+        sérnetþjóna til vinnslu eða geymslu gagna. Firebase cloud geymsla er valfrjáls og undir þinni stjórn.</p>
+
+      <h2>✋ Réttindi og eyðing</h2>
+      <ul>
+        <li>🗑️ Þú getur eytt myndum og færslum í appinu</li>
+        <li>☁️ Þú getur eytt cloud gögnum í Firebase console</li>
+        <li>📤 Útfluttar skrár eru í þinni stjórn (t.d. í Drive/OneDrive ef þú velur það)</li>
+        <li>📧 Sendu tölvupóst til að fá öll gögn þín eða eyða þeim</li>
+      </ul>
+
+      <h2>🌍 Landafræðileg staðsetning</h2>
+      <p>Firebase gögn eru geymd í <strong>europe-west1</strong> (Belgía) í samræmi við GDPR reglugerðir.</p>
+
+      <h2>👶 Börn</h2>
+      <p>SkanniApp er hannað fyrir fullorðna notendur og safnar ekki viljandi gögnum frá börnum undir 13 ára aldri.</p>
+
+      <h2>📞 Hafa samband</h2>
+      <div class="card">
+        <p><strong>📧 Netfang</strong>: <a href="mailto:iceveflausnir@gmail.com">iceveflausnir@gmail.com</a></p>
+        <p><strong>🏢 Fyrirtæki</strong>: Iceveflausnir</p>
+        <p><strong>📍 Land</strong>: Ísland</p>
+        <p><strong>🌐 Vefur</strong>: <a href="https://github.com/savargeir-byte/New-SkanniApp">GitHub Repository</a></p>
+      </div>
+
+      <h2>📝 Breytingar á stefnunni</h2>
+      <p>Uppfærslur á þessari persónuverndarstefnu verða birtar á þessari síðu. Við mælum með að þú yfirfarir stefnuna reglulega.</p>
+
+      <div class="highlight">
+        <p><strong>🇮🇸 Íslensk stefna</strong>: Þessi persónuverndarstefna fylgir íslenskum lögum um persónuvernd og vinnslu persónuupplýsinga (nr. 90/2018).</p>
+      </div>
+
+      <footer style="margin-top: 40px; padding-top: 20px; border-top: 1px solid #eee; text-align: center; color: #666;">
+        <p>SkanniApp © 2025 Iceveflausnir. Öll réttindi áskilin.</p>
+      </footer>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>SkanniApp Feature Graphic Generator</title>
+    <style>
+        body { margin: 0; padding: 20px; font-family: system-ui; background: #f0f0f0; }
+        .generator { max-width: 1200px; margin: 0 auto; }
+        .canvas-container { text-align: center; margin: 20px 0; }
+        canvas { border: 2px solid #ddd; border-radius: 8px; background: white; }
+        .controls { background: white; padding: 20px; border-radius: 8px; margin: 20px 0; }
+        button { background: #4CAF50; color: white; border: none; padding: 12px 24px; border-radius: 6px; font-size: 16px; cursor: pointer; margin: 5px; }
+        button:hover { background: #45a049; }
+        .preview { font-size: 14px; color: #666; margin: 10px 0; }
+    </style>
+</head>
+<body>
+    <div class="generator">
+        <h1>🎨 SkanniApp Feature Graphic Generator</h1>
+        <div class="preview">1024 × 500 pixels - Google Play Store Feature Graphic</div>
+        
+        <div class="canvas-container">
+            <canvas id="featureCanvas" width="1024" height="500"></canvas>
+        </div>
+        
+        <div class="controls">
+            <button onclick="generateFeatureGraphic()">🎨 Generate Feature Graphic</button>
+            <button onclick="downloadImage()">💾 Download PNG</button>
+            <p><strong>Instructions:</strong> Click "Generate" to create the graphic, then "Download" to save it for Play Store.</p>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('featureCanvas');
+        const ctx = canvas.getContext('2d');
+
+        function generateFeatureGraphic() {
+            // Clear canvas
+            ctx.clearRect(0, 0, 1024, 500);
+            
+            // Gradient background (green to darker green)
+            const gradient = ctx.createLinearGradient(0, 0, 1024, 500);
+            gradient.addColorStop(0, '#4CAF50');
+            gradient.addColorStop(0.6, '#2E7D32');
+            gradient.addColorStop(1, '#1B5E20');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, 1024, 500);
+            
+            // Overlay pattern (subtle)
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+            for (let i = 0; i < 1024; i += 40) {
+                for (let j = 0; j < 500; j += 40) {
+                    if ((i + j) % 80 === 0) {
+                        ctx.fillRect(i, j, 20, 20);
+                    }
+                }
+            }
+            
+            // App icon circle background
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+            ctx.beginPath();
+            ctx.arc(150, 250, 80, 0, 2 * Math.PI);
+            ctx.fill();
+            
+            // App icon "S" letter
+            ctx.fillStyle = '#4CAF50';
+            ctx.font = 'bold 120px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('S', 150, 250);
+            
+            // Document icon (simplified)
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+            ctx.fillRect(110, 190, 30, 40);
+            ctx.fillStyle = '#4CAF50';
+            ctx.fillRect(112, 200, 26, 2);
+            ctx.fillRect(112, 205, 26, 2);
+            ctx.fillRect(112, 210, 20, 2);
+            
+            // Main title
+            ctx.fillStyle = 'white';
+            ctx.font = 'bold 72px Arial';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('SkanniApp', 280, 200);
+            
+            // Subtitle
+            ctx.font = '36px Arial';
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+            ctx.fillText('Reikningaskanni með AI', 280, 260);
+            
+            // Features
+            ctx.font = '24px Arial';
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+            ctx.fillText('📸 Skanna • 🤖 AI Greining • ☁️ Cloud Samstilling', 280, 320);
+            
+            // Phone mockup outline
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.lineWidth = 3;
+            ctx.roundRect(750, 150, 200, 200, 20);
+            ctx.stroke();
+            
+            // "Download on Play Store" suggestion
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+            ctx.font = '18px Arial';
+            ctx.textAlign = 'right';
+            ctx.fillText('Fáðu á Google Play', 1000, 450);
+            
+            console.log('✅ Feature graphic generated!');
+        }
+        
+        function downloadImage() {
+            const link = document.createElement('a');
+            link.download = 'skanniapp-feature-graphic-1024x500.png';
+            link.href = canvas.toDataURL();
+            link.click();
+            console.log('💾 Downloaded feature graphic');
+        }
+        
+        // Auto-generate on load
+        window.onload = function() {
+            generateFeatureGraphic();
+        };
+    </script>
+</body>
+</html>
