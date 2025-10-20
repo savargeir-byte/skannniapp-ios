@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import is.iceveflausnir.skanniapp.model.InvoiceRecord
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import is.iceveflausnir.skanniapp.model.InvoiceRecord

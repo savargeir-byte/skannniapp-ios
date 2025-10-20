@@ -41,7 +41,7 @@ import is.iceveflausnir.skanniapp.feedback.UserFeedbackManager
 import is.iceveflausnir.skanniapp.firebase.FirebaseDataService
 import is.iceveflausnir.skanniapp.data.firebase.FirebaseLearningService
 import is.iceveflausnir.skanniapp.data.firebase.UserFeedbackManager as FirebaseUserFeedbackManager
-import is.iceveflausnir.skanniapp.data.firebase.CorrectionType
+import is.iceveflausnir.skanniapp.utils.CorrectionType
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.*

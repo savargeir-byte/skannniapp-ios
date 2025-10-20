@@ -2,7 +2,7 @@ package is.iceveflausnir.skanniapp.utils
 
 import android.util.Log
 import is.iceveflausnir.skanniapp.data.firebase.FirebaseLearningService
-import is.iceveflausnir.skanniapp.data.firebase.CorrectionType
+import is.iceveflausnir.skanniapp.utils.CorrectionType
 import kotlinx.coroutines.*
 import java.util.regex.Pattern
 
