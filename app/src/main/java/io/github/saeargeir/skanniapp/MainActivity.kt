@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.google.firebase.auth.FirebaseAuth
@@ -38,6 +39,8 @@ import io.github.saeargeir.skanniapp.firebase.FirebaseDataService
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.*
+import io.github.saeargeir.skanniapp.ui.TermsOfUseScreen
+import io.github.saeargeir.skanniapp.ui.hasAcceptedTerms
 
 class MainActivity : ComponentActivity() {
     private var auth: FirebaseAuth? = null
@@ -94,13 +97,15 @@ class MainActivity : ComponentActivity() {
         var showScanner by remember { mutableStateOf(false) }
         var showAbout by remember { mutableStateOf(false) }  // Nýtt fyrir Um forritið
         var showHelp by remember { mutableStateOf(false) }  // Nýtt fyrir Hjálp
-    var autoStartScan by remember { mutableStateOf(false) }  // Nýtt fyrir sjálfvirkt skann
-    var processingActive by remember { mutableStateOf(false) } // Bakvinnsla í gangi
+        var autoStartScan by remember { mutableStateOf(false) }  // Nýtt fyrir sjálfvirkt skann
+        var processingActive by remember { mutableStateOf(false) } // Bakvinnsla í gangi
         var ocrText by remember { mutableStateOf<String?>(null) }
         var currentInvoice by remember { mutableStateOf<io.github.saeargeir.skanniapp.model.InvoiceRecord?>(null) }
         var selectedMonth by remember { mutableStateOf(java.time.YearMonth.now()) }
         var notes by remember { mutableStateOf(invoiceStore.loadAll()) }
         val currentUser = auth?.currentUser
+        val context = LocalContext.current
+        var showTerms by remember { mutableStateOf(!hasAcceptedTerms(context)) }
 
         // Function to save notes and update state
         fun updateNotes(newNotes: List<io.github.saeargeir.skanniapp.model.InvoiceRecord>) {
@@ -133,7 +138,9 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        if (showAuth) {
+        if (showTerms) {
+            TermsOfUseScreen(onAccept = { showTerms = false })
+        } else if (showAuth) {
             AuthScreen(
                 authService = authService,
                 onAuthSuccess = { showAuth = false }

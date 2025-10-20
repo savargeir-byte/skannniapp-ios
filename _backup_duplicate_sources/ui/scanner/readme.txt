@@ -1,0 +1,1 @@
+Backup of duplicate scanner sources before removal.
