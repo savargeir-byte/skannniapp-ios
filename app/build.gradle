@@ -25,7 +25,7 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix ".debug"
+            // applicationIdSuffix ".debug" // Removed to match Firebase config
             debuggable true
             minifyEnabled false
         }
