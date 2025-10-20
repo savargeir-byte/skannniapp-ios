@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             // Apply theme based on settings (system/light/dark)
             val context = this
-            var themeMode by remember { mutableStateOf(io.github.saeargeir.skanniapp.utils.SettingsManager.getThemeMode(context)) }
+            var themeMode by remember { mutableStateOf(is.iceveflausnir.skanniapp.utils.SettingsManager.getThemeMode(context)) }
             // Recompose when theme changes via settings by observing a key in composition
             androidx.compose.runtime.SideEffect {
                 // no-op, but keeps themeMode in scope for recompositions when mutated
@@ -128,7 +128,7 @@ class MainActivity : ComponentActivity() {
         var autoStartScan by remember { mutableStateOf(false) }  // Nýtt fyrir sjálfvirkt skann
         var processingActive by remember { mutableStateOf(false) } // Bakvinnsla í gangi
         var ocrText by remember { mutableStateOf<String?>(null) }
-        var currentInvoice by remember { mutableStateOf<io.github.saeargeir.skanniapp.model.InvoiceRecord?>(null) }
+        var currentInvoice by remember { mutableStateOf<is.iceveflausnir.skanniapp.model.InvoiceRecord?>(null) }
         var selectedMonth by remember { mutableStateOf(java.time.YearMonth.now()) }
         var notes by remember { mutableStateOf(invoiceStore.loadAll()) }
         val currentUser = auth?.currentUser
@@ -136,13 +136,13 @@ class MainActivity : ComponentActivity() {
         var showTerms by remember { mutableStateOf(!hasAcceptedTerms(context)) }
 
         // Function to save notes and update state
-        fun updateNotes(newNotes: List<io.github.saeargeir.skanniapp.model.InvoiceRecord>) {
+        fun updateNotes(newNotes: List<is.iceveflausnir.skanniapp.model.InvoiceRecord>) {
             invoiceStore.saveAll(newNotes)
             notes = newNotes
         }
 
         // Function to add single note
-        fun addNote(note: io.github.saeargeir.skanniapp.model.InvoiceRecord) {
+        fun addNote(note: is.iceveflausnir.skanniapp.model.InvoiceRecord) {
             android.util.Log.d("MainActivity", "addNote called for: ${note.vendor} - ${note.amount} kr")
             invoiceStore.add(note)
             val reloadedNotes = invoiceStore.loadAll()
@@ -184,11 +184,11 @@ class MainActivity : ComponentActivity() {
                         onAuthSuccess = { showAuth = false }
                     )
                 } else if (showAbout) {
-                    io.github.saeargeir.skanniapp.ui.AboutScreen(
+                    is.iceveflausnir.skanniapp.ui.AboutScreen(
                         onBack = { showAbout = false }
                     )
                 } else if (showHelp) {
-                    io.github.saeargeir.skanniapp.ui.HelpScreen(
+                    is.iceveflausnir.skanniapp.ui.HelpScreen(
                         onBack = { showHelp = false }
                     )
                 } else if (showScanner) {
@@ -263,7 +263,7 @@ class MainActivity : ComponentActivity() {
                                     val bmp = BitmapFactory.decodeStream(input)
                                     input?.close()
                                     if (bmp != null) {
-                                        val ai = io.github.saeargeir.skanniapp.ocr.AiOcrProcessor(this@MainActivity)
+                                        val ai = is.iceveflausnir.skanniapp.ocr.AiOcrProcessor(this@MainActivity)
                                         val ocr = ai.processInvoiceImage(bmp)
                                         resolvedText = ocr.rawText
                                         android.util.Log.d("MainActivity", "AI OCR (background) complete. Text length=${resolvedText.length}")
@@ -365,7 +365,7 @@ class MainActivity : ComponentActivity() {
                             
                             // Haptic feedback: stutt titringur þegar græni hringurinn birtist
                             try {
-                                if (io.github.saeargeir.skanniapp.utils.SettingsManager.isVibrationEnabled(this@MainActivity)) {
+                                if (is.iceveflausnir.skanniapp.utils.SettingsManager.isVibrationEnabled(this@MainActivity)) {
                                     val vibrator = getSystemService(android.content.Context.VIBRATOR_SERVICE) as android.os.Vibrator
                                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                                         vibrator.vibrate(android.os.VibrationEffect.createOneShot(60, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
@@ -398,7 +398,7 @@ class MainActivity : ComponentActivity() {
                 }
             )
         } else when (navScreen) {
-            "home" -> io.github.saeargeir.skanniapp.ui.SkanniHomeScreen(
+            "home" -> is.iceveflausnir.skanniapp.ui.SkanniHomeScreen(
                 onOverview = { navScreen = "overview" },
                 onScan = { 
                     showScanner = true
@@ -448,7 +448,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             )
-            "overview" -> io.github.saeargeir.skanniapp.ui.OverviewScreen(
+            "overview" -> is.iceveflausnir.skanniapp.ui.OverviewScreen(
                 notes = notes,
                 selectedMonth = selectedMonth,
                 onMonthChange = { selectedMonth = it },
@@ -490,7 +490,7 @@ class MainActivity : ComponentActivity() {
                     navScreen = "form"
                 }
             )
-            "settings" -> io.github.saeargeir.skanniapp.ui.settings.SettingsScreen(
+            "settings" -> is.iceveflausnir.skanniapp.ui.settings.SettingsScreen(
                 onNavigateBack = { navScreen = "home" },
                 onCloudSync = {
                     lifecycleScope.launch {
@@ -551,15 +551,15 @@ class MainActivity : ComponentActivity() {
                     Toast.makeText(this@MainActivity, "SkanniApp v1.0.31 - Advanced OCR með AI lærdómi", Toast.LENGTH_LONG).show()
                 },
                 onThemeChanged = { mode ->
-                    io.github.saeargeir.skanniapp.utils.SettingsManager.setThemeMode(this@MainActivity, mode)
+                    is.iceveflausnir.skanniapp.utils.SettingsManager.setThemeMode(this@MainActivity, mode)
                     // Optionally trigger UI update if needed
                 },
                 onLanguageChanged = { lang ->
-                    io.github.saeargeir.skanniapp.utils.SettingsManager.setLanguage(this@MainActivity, lang)
+                    is.iceveflausnir.skanniapp.utils.SettingsManager.setLanguage(this@MainActivity, lang)
                     recreate()
                 }
             )
-            "form" -> io.github.saeargeir.skanniapp.ui.InvoiceFormScreen(
+            "form" -> is.iceveflausnir.skanniapp.ui.InvoiceFormScreen(
                 invoice = currentInvoice,
                 onSave = { updatedInvoice: InvoiceRecord ->
                     // Save the updated invoice
@@ -578,7 +578,7 @@ class MainActivity : ComponentActivity() {
                     if (inv != null) {
                         val title = (inv.vendor.ifBlank { "Reikningur" }) + " - " + inv.date
                         val text = inv.ocrText ?: ("Seljandi: ${inv.vendor}\nUpphæð: ${inv.amount} kr\nVSK: ${inv.vat}\nNr: ${inv.invoiceNumber ?: ""}")
-                        val pdfUri = io.github.saeargeir.skanniapp.utils.PdfUtils.saveTextAsPdf(this@MainActivity, title, text)
+                        val pdfUri = is.iceveflausnir.skanniapp.utils.PdfUtils.saveTextAsPdf(this@MainActivity, title, text)
                         if (pdfUri != null) {
                             try {
                                 val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
@@ -854,3 +854,4 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
