@@ -7,13 +7,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -34,154 +33,110 @@ fun InvoiceFormScreen(
     onViewOverview: () -> Unit = {},
     onViewNotes: () -> Unit = {},
     onOpenScanner: () -> Unit = {},
-        onSignOut: () -> Unit = {},
-        onExportCsv: () -> Unit = {},
-        onSendEmail: () -> Unit = {},
-        onExportJson: () -> Unit = {}
+    onSignOut: () -> Unit = {},
+    onExportCsv: () -> Unit = {},
+    onSendEmail: () -> Unit = {},
+    onExportJson: () -> Unit = {}
 ) {
     var seljandi by remember { mutableStateOf(invoice?.vendor ?: "") }
     var reikningsnr by remember { mutableStateOf(invoice?.invoiceNumber ?: "") }
     var dagsetning by remember { mutableStateOf(invoice?.date ?: "") }
     var upphaeð by remember { mutableStateOf(invoice?.amount?.toString() ?: "") }
     var vsk by remember { mutableStateOf(invoice?.vat?.toString() ?: "") }
-    var showMenu by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF66BB6A), // Lighter green at center
+                        Color(0xFF4CAF50), // Medium green
+                        Color(0xFF388E3C), // Darker green
+                        Color(0xFF2E7D32), // Even darker
+                        Color(0xFF1B5E20)  // Darkest green at edges
+                    ),
+                    radius = 1200f
+                )
+            )
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFFF8FAFC))
+                .padding(16.dp)
         ) {
-            // Modern Hero Header with Gradient
-            Box(
+            // Top bar with back button and actions
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0xFF8B5CF6),
-                                Color(0xFF6B46C1)
-                            )
-                        )
-                    )
+                    .padding(bottom = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp)
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.background(
+                        Color.White.copy(alpha = 0.2f),
+                        RoundedCornerShape(12.dp)
+                    )
                 ) {
-                    // Back button
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Til baka",
+                        tint = Color.White
+                    )
+                }
+
+                Text(
+                    text = "Breyta reikningi",
+                    color = Color.White,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     IconButton(
-                        onClick = onBack,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .background(
-                                Color.White.copy(alpha = 0.2f),
-                                RoundedCornerShape(12.dp)
-                            )
+                        onClick = onOpenImage,
+                        modifier = Modifier.background(
+                            Color.White.copy(alpha = 0.2f),
+                            RoundedCornerShape(12.dp)
+                        )
                     ) {
                         Icon(
-                            Icons.Default.ArrowBack,
-                            contentDescription = "Til baka",
+                            Icons.Default.Image,
+                            contentDescription = "Skoða mynd",
                             tint = Color.White
                         )
                     }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Hero Title
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    IconButton(
+                        onClick = onShare,
+                        modifier = Modifier.background(
+                            Color.White.copy(alpha = 0.2f),
+                            RoundedCornerShape(12.dp)
+                        )
                     ) {
                         Icon(
-                            Icons.Default.Edit,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(32.dp)
+                            Icons.Default.Share,
+                            contentDescription = "Deila",
+                            tint = Color.White
                         )
-                        Column {
-                            Text(
-                                text = "Breyta reikningi",
-                                color = Color.White,
-                                fontSize = 28.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Uppfærðu upplýsingar um reikninginn",
-                                color = Color.White.copy(alpha = 0.9f),
-                                fontSize = 14.sp
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    // Quick action buttons
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = onOpenImage,
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = Color.White
-                            ),
-                            border = androidx.compose.foundation.BorderStroke(
-                                1.dp,
-                                Color.White.copy(alpha = 0.5f)
-                            ),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.Image,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Skoða mynd")
-                        }
-
-                        OutlinedButton(
-                            onClick = onShare,
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = Color.White
-                            ),
-                            border = androidx.compose.foundation.BorderStroke(
-                                1.dp,
-                                Color.White.copy(alpha = 0.5f)
-                            ),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.Share,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Deila")
-                        }
                     }
                 }
             }
 
-            // Main Content with modern cards
+            // Scrollable content
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Invoice Details Card
+                // Invoice Details Card (like OverviewScreen)
                 Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .shadow(4.dp, RoundedCornerShape(16.dp)),
+                    modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(
-                        containerColor = Color.White
+                        containerColor = Color.White.copy(alpha = 0.95f)
                     ),
                     shape = RoundedCornerShape(16.dp)
                 ) {
@@ -197,7 +152,7 @@ fun InvoiceFormScreen(
                             Icon(
                                 Icons.Default.Receipt,
                                 contentDescription = null,
-                                tint = Color(0xFF8B5CF6),
+                                tint = Color(0xFF2E7D32),
                                 modifier = Modifier.size(24.dp)
                             )
                             Text(
@@ -253,11 +208,9 @@ fun InvoiceFormScreen(
 
                 // Action Buttons Card
                 Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .shadow(4.dp, RoundedCornerShape(16.dp)),
+                    modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(
-                        containerColor = Color.White
+                        containerColor = Color.White.copy(alpha = 0.95f)
                     ),
                     shape = RoundedCornerShape(16.dp)
                 ) {
@@ -265,6 +218,15 @@ fun InvoiceFormScreen(
                         modifier = Modifier.padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        Text(
+                            "Aðgerðir",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF2E7D32)
+                        )
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
                         // Save button
                         Button(
                             onClick = {
@@ -283,13 +245,9 @@ fun InvoiceFormScreen(
                                 .fillMaxWidth()
                                 .height(56.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF10B981)
+                                containerColor = Color(0xFF4CAF50)
                             ),
-                            shape = RoundedCornerShape(12.dp),
-                            elevation = ButtonDefaults.buttonElevation(
-                                defaultElevation = 2.dp,
-                                pressedElevation = 4.dp
-                            )
+                            shape = RoundedCornerShape(12.dp)
                         ) {
                             Icon(
                                 Icons.Default.Check,
@@ -306,7 +264,7 @@ fun InvoiceFormScreen(
 
                         // Delete button
                         OutlinedButton(
-                            onClick = onDelete,
+                            onClick = { showDeleteDialog = true },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(56.dp),
@@ -334,43 +292,34 @@ fun InvoiceFormScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // IceVeflausnir logo/text at bottom
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Default.Eco,
-                        contentDescription = "Ice logo",
-                        tint = Color(0xFF059669),
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "VEFLAUSNIR",
-                        color = Color(0xFF059669),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
-                    )
-                }
+                Spacer(modifier = Modifier.height(32.dp))
             }
         }
-        
-        // Floating Action Button for scanner
-        FloatingActionButton(
-            onClick = onOpenScanner,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp),
-            containerColor = Color(0xFF6B46C1)
-        ) {
-            Icon(
-                Icons.Default.Add,
-                contentDescription = "Scan Invoice",
-                tint = Color.White
+
+        // Delete confirmation dialog
+        if (showDeleteDialog) {
+            AlertDialog(
+                onDismissRequest = { showDeleteDialog = false },
+                title = { Text("Staðfesta eyðingu") },
+                text = { Text("Ertu viss um að þú viljir eyða þessum reikningi?") },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showDeleteDialog = false
+                            onDelete()
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFEF4444)
+                        )
+                    ) {
+                        Text("Eyða")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDeleteDialog = false }) {
+                        Text("Hætta við")
+                    }
+                }
             )
         }
     }
@@ -387,33 +336,34 @@ private fun ModernFormField(
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(
-            text = label,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Color(0xFF6B7280)
-        )
-        
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = Color(0xFF2E7D32),
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                label,
+                style = MaterialTheme.typography.labelLarge,
+                color = Color(0xFF2E7D32),
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
             modifier = Modifier.fillMaxWidth(),
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-            leadingIcon = {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = Color(0xFF8B5CF6),
-                    modifier = Modifier.size(20.dp)
-                )
-            },
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Color(0xFF8B5CF6),
-                unfocusedBorderColor = Color(0xFFE5E7EB),
-                focusedLeadingIconColor = Color(0xFF8B5CF6),
-                unfocusedLeadingIconColor = Color(0xFF9CA3AF),
-                focusedTextColor = Color(0xFF1F2937),
-                unfocusedTextColor = Color(0xFF1F2937)
+                focusedBorderColor = Color(0xFF4CAF50),
+                unfocusedBorderColor = Color(0xFF2E7D32).copy(alpha = 0.5f),
+                focusedTextColor = Color(0xFF2E7D32),
+                unfocusedTextColor = Color(0xFF2E7D32)
             ),
             shape = RoundedCornerShape(12.dp),
             singleLine = true
