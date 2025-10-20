@@ -1,4 +1,4 @@
-package is.iceveflausnir.skanniapp.storage
+mápackage is.iceveflausnir.skanniapp.storage
 
 import android.content.Context
 import android.graphics.Bitmap
