@@ -4,11 +4,11 @@ apply plugin: 'com.google.gms.google-services'
 apply plugin: 'kotlin-kapt'
 
 android {
-    namespace 'io.github.saeargeir.skanniapp'
+    namespace 'is.iceveflausnir.skanniapp'
     compileSdk 34
 
     defaultConfig {
-        applicationId 'io.github.saeargeir.skanniapp'
+        applicationId 'is.iceveflausnir.skanniapp'
         minSdk 26
         targetSdk 34
     versionCode 38

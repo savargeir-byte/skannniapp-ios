@@ -115,7 +115,7 @@
    **ImagePath Field:**
    - **Field:** `imagePath`
    - **Type:** `string`
-   - **Value:** `gs://skanniapp.appspot.com/test.jpg`
+   - **Value:** `gs://iceveflausnir.firebasestorage.app/test.jpg`
 
    **OCR Text Field:**
    - **Field:** `ocrText`
