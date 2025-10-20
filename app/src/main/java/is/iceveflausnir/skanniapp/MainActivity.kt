@@ -27,7 +27,7 @@ import is.iceveflausnir.skanniapp.ui.auth.AuthScreen
 import is.iceveflausnir.skanniapp.ui.theme.SkanniAppTheme
 import is.iceveflausnir.skanniapp.ui.scanner.InvoiceScannerScreen
 import is.iceveflausnir.skanniapp.ui.settings.SettingsScreen
-import is.iceveflausnir.skanniapp.ui.ads.BannerAdIfNotPremium
+// import is.iceveflausnir.skanniapp.ui.ads.BannerAdIfNotPremium  // Removed - added today
 import is.iceveflausnir.skanniapp.utils.CsvExporter
 import is.iceveflausnir.skanniapp.utils.IcelandicInvoiceParser
 import is.iceveflausnir.skanniapp.utils.JsonExporter
@@ -796,11 +796,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
             
-            // Banner ad neðst (aðeins ef ekki premium)
-            BannerAdIfNotPremium(
-                isPremium = false, // TODO: Implement premium check
-                modifier = Modifier.fillMaxWidth()
-            )
+            // Banner ad removed - was added today, not core functionality
+            // BannerAdIfNotPremium(
+            //     isPremium = false,
+            //     modifier = Modifier.fillMaxWidth()
+            // )
         }
         }
     }
