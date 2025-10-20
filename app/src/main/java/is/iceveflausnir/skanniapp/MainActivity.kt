@@ -27,6 +27,7 @@ import is.iceveflausnir.skanniapp.ui.auth.AuthScreen
 import is.iceveflausnir.skanniapp.ui.theme.SkanniAppTheme
 import is.iceveflausnir.skanniapp.ui.scanner.InvoiceScannerScreen
 import is.iceveflausnir.skanniapp.ui.settings.SettingsScreen
+import is.iceveflausnir.skanniapp.ui.ads.BannerAdIfNotPremium
 import is.iceveflausnir.skanniapp.utils.CsvExporter
 import is.iceveflausnir.skanniapp.utils.IcelandicInvoiceParser
 import is.iceveflausnir.skanniapp.utils.JsonExporter
@@ -146,22 +147,32 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        if (showTerms) {
-            TermsOfUseScreen(onAccept = { showTerms = false })
-        } else if (showAuth) {
-            AuthScreen(
-                authService = authService,
-                onAuthSuccess = { showAuth = false }
-            )
-        } else if (showAbout) {
-            io.github.saeargeir.skanniapp.ui.AboutScreen(
-                onBack = { showAbout = false }
-            )
-        } else if (showHelp) {
-            io.github.saeargeir.skanniapp.ui.HelpScreen(
-                onBack = { showHelp = false }
-            )
-        } else if (showScanner) {
+        // Wrap allt content í Column með banner ad neðst
+        Column(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            // Main app content
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                if (showTerms) {
+                    TermsOfUseScreen(onAccept = { showTerms = false })
+                } else if (showAuth) {
+                    AuthScreen(
+                        authService = authService,
+                        onAuthSuccess = { showAuth = false }
+                    )
+                } else if (showAbout) {
+                    io.github.saeargeir.skanniapp.ui.AboutScreen(
+                        onBack = { showAbout = false }
+                    )
+                } else if (showHelp) {
+                    io.github.saeargeir.skanniapp.ui.HelpScreen(
+                        onBack = { showHelp = false }
+                    )
+                } else if (showScanner) {
             InvoiceScannerScreen(
                 onClose = { showScanner = false },
                 onResult = { scannedText, imageUri ->
@@ -762,6 +773,13 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+            
+            // Banner ad neðst (aðeins ef ekki premium)
+            BannerAdIfNotPremium(
+                isPremium = false, // TODO: Implement premium check
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
         }
     }
 }
