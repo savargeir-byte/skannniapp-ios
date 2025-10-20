@@ -1,4 +1,3 @@
-
 package is.iceveflausnir.skanniapp.storage
 
 import android.content.Context
