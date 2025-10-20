@@ -100,8 +100,11 @@ android {
                 exclude 'com/example/notescanner/**'
                 exclude '**/notescanner/**'
                 // Exclude mistakenly nested duplicate sources under New-SkanniApp/New-SkanniApp
-                exclude '../../New-SkanniApp/**'
-                exclude '**/New-SkanniApp/**'
+                srcDirs = ['src/main/java']
+            }
+            kotlin {
+                // Only use the correct source directory
+                srcDirs = ['src/main/java']
             }
         }
     }
