@@ -442,7 +442,7 @@ class MainActivity : ComponentActivity() {
                 },
                 onEdit = { invoice ->
                     currentInvoice = invoice
-                    navScreen = "notes"
+                    navScreen = "form"
                 }
             )
             "settings" -> io.github.saeargeir.skanniapp.ui.settings.SettingsScreen(
@@ -522,9 +522,9 @@ class MainActivity : ComponentActivity() {
                         invoiceStore.update(updatedInvoice.copy(id = old.id))
                         notes = invoiceStore.loadAll()
                     }
-                    navScreen = "notes"
+                    navScreen = "overview"
                 },
-                onBack = { navScreen = "notes" },
+                onBack = { navScreen = "overview" },
                 onShare = {
                     val inv = currentInvoice
                     if (inv != null) {
@@ -567,10 +567,10 @@ class MainActivity : ComponentActivity() {
                     currentInvoice?.let { invoice ->
                         deleteNote(invoice.id)
                     }
-                    navScreen = "notes"
+                    navScreen = "overview"
                 },
                 onViewOverview = { navScreen = "overview" },
-                onViewNotes = { navScreen = "notes" },
+                onViewNotes = { navScreen = "overview" },
                 onOpenScanner = { showScanner = true },
                 onSignOut = {
                     auth?.signOut()
