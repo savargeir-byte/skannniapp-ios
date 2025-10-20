@@ -39,6 +39,9 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import is.iceveflausnir.skanniapp.feedback.UserFeedbackManager
 import is.iceveflausnir.skanniapp.firebase.FirebaseDataService
+import is.iceveflausnir.skanniapp.data.firebase.FirebaseLearningService
+import is.iceveflausnir.skanniapp.data.firebase.UserFeedbackManager as FirebaseUserFeedbackManager
+import is.iceveflausnir.skanniapp.data.firebase.CorrectionType
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.*
@@ -52,6 +55,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var firebaseDataService: FirebaseDataService
     private lateinit var advancedOcrProcessor: AdvancedOcrProcessor
     private lateinit var userFeedbackManager: UserFeedbackManager
+    
+    // Firebase Learning System
+    private lateinit var firebaseLearningService: FirebaseLearningService
+    private lateinit var firebaseUserFeedbackManager: FirebaseUserFeedbackManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,6 +80,18 @@ class MainActivity : ComponentActivity() {
         firebaseDataService = FirebaseDataService()
         advancedOcrProcessor = AdvancedOcrProcessor(this)
         userFeedbackManager = UserFeedbackManager(this)
+        
+        // Initialize Firebase Learning System
+        firebaseUserFeedbackManager = FirebaseUserFeedbackManager()
+        firebaseLearningService = FirebaseLearningService(this, firebaseUserFeedbackManager)
+        
+        // Connect learning service to OCR parser
+        IcelandicInvoiceParser.initializeLearningService(firebaseLearningService)
+        
+        // Start learning system sync
+        lifecycleScope.launch {
+            firebaseLearningService.syncLearningPatterns()
+        }
         
     // One-time data migration: fix invoices with 0.0 amounts/VAT or bad dates using OCR text
     runMissingAmountsMigration()
@@ -545,6 +564,9 @@ class MainActivity : ComponentActivity() {
                 onSave = { updatedInvoice: InvoiceRecord ->
                     // Save the updated invoice
                     currentInvoice?.let { old ->
+                        // Report corrections to learning system
+                        reportUserCorrections(old, updatedInvoice)
+                        
                         invoiceStore.update(updatedInvoice.copy(id = old.id))
                         notes = invoiceStore.loadAll()
                     }
@@ -780,6 +802,55 @@ class MainActivity : ComponentActivity() {
                 modifier = Modifier.fillMaxWidth()
             )
         }
+        }
+    }
+    
+    /**
+     * Report user corrections to Firebase learning system
+     */
+    private fun reportUserCorrections(originalInvoice: InvoiceRecord, updatedInvoice: InvoiceRecord) {
+        lifecycleScope.launch {
+            try {
+                // Report vendor correction
+                if (originalInvoice.vendor != updatedInvoice.vendor && 
+                    originalInvoice.vendor.isNotBlank() && updatedInvoice.vendor.isNotBlank()) {
+                    IcelandicInvoiceParser.reportUserCorrection(
+                        originalInvoice.vendor,
+                        updatedInvoice.vendor,
+                        CorrectionType.CHARACTER_SUBSTITUTION
+                    )
+                }
+                
+                // Report amount correction  
+                if (originalInvoice.amount != updatedInvoice.amount && updatedInvoice.amount > 0) {
+                    IcelandicInvoiceParser.reportUserCorrection(
+                        "${originalInvoice.amount}",
+                        "${updatedInvoice.amount}",
+                        CorrectionType.AMOUNT_CORRECTION
+                    )
+                }
+                
+                // Report any other correction
+                if (originalInvoice.invoiceNumber != updatedInvoice.invoiceNumber ||
+                    originalInvoice.date != updatedInvoice.date ||
+                    originalInvoice.vat != updatedInvoice.vat) {
+                    firebaseLearningService.reportOCRCorrection(
+                        "general_field",
+                        "user_corrected",
+                        CorrectionType.GENERAL_CORRECTION
+                    )
+                }
+                
+            } catch (e: Exception) {
+                // Silent fail - learning is not critical for app function
+            }
+        }
+    }
+    
+    override fun onDestroy() {
+        super.onDestroy()
+        if (::firebaseLearningService.isInitialized) {
+            firebaseLearningService.cleanup()
         }
     }
 }

@@ -1,11 +1,47 @@
 package is.iceveflausnir.skanniapp.utils
 
 import android.util.Log
+import is.iceveflausnir.skanniapp.data.firebase.FirebaseLearningService
+import is.iceveflausnir.skanniapp.data.firebase.CorrectionType
+import kotlinx.coroutines.*
 import java.util.regex.Pattern
 
 object IcelandicInvoiceParser {
     
     private const val TAG = "IcelandicInvoiceParser"
+    
+    // Learning service integration
+    private var learningService: FirebaseLearningService? = null
+    
+    /**
+     * Initialize learning service for OCR improvements
+     */
+    fun initializeLearningService(service: FirebaseLearningService) {
+        learningService = service
+        Log.d(TAG, "Learning service initialized for OCR improvements")
+    }
+    
+    /**
+     * Report user correction to improve learning
+     */
+    fun reportUserCorrection(
+        originalParsedValue: String,
+        userCorrectedValue: String,
+        correctionType: CorrectionType
+    ) {
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                learningService?.reportOCRCorrection(
+                    originalParsedValue, 
+                    userCorrectedValue, 
+                    correctionType
+                )
+                Log.d(TAG, "User correction reported: $originalParsedValue -> $userCorrectedValue")
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to report user correction", e)
+            }
+        }
+    }
     
     private val icelandicVendors = listOf(
         // Matvöruverslanir
@@ -137,8 +173,14 @@ object IcelandicInvoiceParser {
         Log.d(TAG, "Input text length: ${text.length}")
         Log.d(TAG, "Input text preview: ${text.take(300)}")
         
+        // Apply Firebase learning patterns first
+        val improvedText = learningService?.applyLearningPatterns(text) ?: text
+        if (improvedText != text) {
+            Log.d(TAG, "Applied learning patterns - text improved")
+        }
+        
         // Pre-process text to fix common OCR errors
-    val cleanedText = cleanOcrText(text)
+    val cleanedText = cleanOcrText(improvedText)
         
     // Split by real newlines (Windows/Unix)
     val lines = text.split(Regex("\\r?\\n")).map { it.trim() }
@@ -181,6 +223,14 @@ object IcelandicInvoiceParser {
         if (items.isNotEmpty()) confidence += 0.1f
         
         Log.d(TAG, "Final confidence: $confidence")
+        
+        // Report successful parse to learning system
+        if (amount > 0 && confidence > 0.5f) {
+            CoroutineScope(Dispatchers.IO).launch {
+                learningService?.reportSuccessfulParse(confidence)
+            }
+        }
+        
         Log.d(TAG, "=== Parsing Complete ===")
         
         return ParsedInvoice(
@@ -276,6 +326,12 @@ object IcelandicInvoiceParser {
             private fun findAmount(text: String): Double {
         val amounts = mutableListOf<Pair<Double, String>>()
         
+        // Use Firebase learning patterns for total keywords
+        val totalKeywords = learningService?.getTotalAmountKeywords() ?: 
+            listOf("samtals", "alls", "total", "sum", "heildar", "til greiðslu")
+        
+        Log.d(TAG, "🔍 Using ${totalKeywords.size} learned keywords: $totalKeywords")
+        
         // First try the regex patterns
         Log.d(TAG, "🔍 Trying ${amountPatterns.size} amount patterns...")
         for ((index, pattern) in amountPatterns.withIndex()) {
@@ -341,10 +397,9 @@ object IcelandicInvoiceParser {
                 
                 val hasContext = contextLines.any { i -> 
                     val contextLine = textLines[i].lowercase()
-                    contextLine.contains("samtals") ||
-                    contextLine.contains("alls") ||
-                    contextLine.contains("total") ||
-                    contextLine.contains("greiðsla")
+                    totalKeywords.any { keyword -> 
+                        contextLine.contains(keyword.lowercase())
+                    }
                 }
                 
                 Log.d(TAG, "   Has total context: $hasContext")
