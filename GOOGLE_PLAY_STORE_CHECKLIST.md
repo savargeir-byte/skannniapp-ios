@@ -43,18 +43,23 @@ buildTypes {
 ❌ **Hvað vantar:**
 - Signing configuration í `build.gradle`
 
-### 3. **📱 APP ICONS & BRANDING**
+### **3. 🎨 APP ICONS & BRANDING**
 
-❌ **Missing/Wrong Icons:**
-```xml
-android:icon="@mipmap/ic_launcher"           // ❌ Generic
-android:roundIcon="@mipmap/ic_launcher_round" // ❌ Generic
+✅ **Hvað er komið:**
+- Custom app icon design (grænn + hvítt "S")
+- Adaptive icons fyrir Android 8+
+- All density versions (mdpi → xxxhdpi)
+- High-res version extracted: `store-assets/ic_launcher_high_res.webp`
+
+❌ **Hvað vantar:**
+- Convert til 512x512 PNG fyrir Play Store
+- Feature graphic (1024x500)
+
+**Quick fix:**
 ```
-
-**Þarf:**
-- ✅ Custom app icon (1024x1024 fyrir Store)
-- ✅ Adaptive icons fyrir Android 8+
-- ✅ Round icons
+Upload store-assets/ic_launcher_high_res.webp til https://appicon.co
+Generate 512x512 PNG version
+```
 
 ### 4. **📄 PRIVACY & COMPLIANCE**
 
