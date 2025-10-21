@@ -1,4 +1,4 @@
-package is.iceveflausnir.skanniapp.model
+package `is`.iceveflausnir.skanniapp.model
 
 data class InvoiceRecord(
     val id: Long,
@@ -6,10 +6,11 @@ data class InvoiceRecord(
     val monthKey: String,    // yyyy-MM
     val vendor: String,
     val amount: Double,
-    val vat: Double,         // VAT amount (not percent)
-    val imagePath: String,   // absolute path in internal storage
+    val vat: Double = 0.0,         // VAT amount (not percent)
+    val imagePath: String? = null,   // absolute path in internal or cloud URL
     val invoiceNumber: String? = null,
-    val categoryId: String? = null,  // Smart categorization
+    val categoryId: String? = null,  // Smart categorization (name)
+    val description: String? = null,
     val ocrText: String? = null,     // Full OCR text for ML analysis
     val isManuallyClassified: Boolean = false,  // User manually changed category
     val classificationConfidence: Double = 0.0,  // ML confidence score

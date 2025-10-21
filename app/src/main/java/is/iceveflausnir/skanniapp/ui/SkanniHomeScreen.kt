@@ -1,4 +1,4 @@
-package is.iceveflausnir.skanniapp.ui
+package `is`.iceveflausnir.skanniapp.ui
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import `is`.iceveflausnir.skanniapp.R
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -507,7 +508,7 @@ fun SkanniHomeScreen(
 
             // Logo neðst - ICE Veflausnir
             Image(
-                painter = painterResource(io.github.saeargeir.skanniapp.R.drawable.splash_logo),
+                painter = painterResource(R.drawable.splash_logo),
                 contentDescription = "ICE Veflausnir Logo",
                 modifier = Modifier
                     .fillMaxWidth(0.7f)

@@ -1,4 +1,4 @@
-package is.iceveflausnir.skanniapp.ui.settings
+package `is`.iceveflausnir.skanniapp.ui.settings
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,7 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import is.iceveflausnir.skanniapp.utils.SettingsManager
+import `is`.iceveflausnir.skanniapp.utils.SettingsManager
 import android.widget.Toast
 
 @OptIn(ExperimentalMaterial3Api::class)

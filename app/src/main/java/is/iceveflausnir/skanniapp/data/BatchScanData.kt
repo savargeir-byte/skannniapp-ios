@@ -1,4 +1,4 @@
-package is.iceveflausnir.skanniapp.data
+package `is`.iceveflausnir.skanniapp.data
 
 import android.net.Uri
 import java.util.Date

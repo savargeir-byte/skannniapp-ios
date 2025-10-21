@@ -1,4 +1,4 @@
-package is.iceveflausnir.skanniapp.ui.auth
+package `is`.iceveflausnir.skanniapp.ui.auth
 
 import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -20,7 +20,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.common.api.ApiException
-import is.iceveflausnir.skanniapp.firebase.FirebaseAuthService
+import `is`.iceveflausnir.skanniapp.firebase.FirebaseAuthService
 import kotlinx.coroutines.launch
 
 /**

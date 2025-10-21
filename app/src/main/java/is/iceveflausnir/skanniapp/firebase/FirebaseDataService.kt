@@ -1,4 +1,4 @@
-package is.iceveflausnir.skanniapp.firebase
+package `is`.iceveflausnir.skanniapp.firebase
 
 import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
@@ -7,8 +7,8 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Query
 import com.google.firebase.storage.FirebaseStorage
-import is.iceveflausnir.skanniapp.model.CloudSyncStatus
-import is.iceveflausnir.skanniapp.model.InvoiceRecord
+import `is`.iceveflausnir.skanniapp.model.CloudSyncStatus
+import `is`.iceveflausnir.skanniapp.model.InvoiceRecord
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,6 +49,36 @@ class FirebaseDataService {
         private const val USERS_COLLECTION = "users"
         private const val INVOICES_COLLECTION = "invoices"
         private const val TIMESTAMPS_FIELD = "timestamps"
+    }
+
+    /**
+     * Compatibility helper used by UI: sync local list and return downloaded items
+     */
+    suspend fun syncData(local: List<InvoiceRecord>): Result<SyncResult> {
+        return try {
+            val remote = performFullSync(local).getOrThrow()
+            Result.success(
+                SyncResult(
+                    uploaded = 0, // not tracked per-item here
+                    downloaded = remote.map { it.toInvoiceRecord() }
+                )
+            )
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Compatibility helper to create a backup (no-op placeholder)
+     */
+    suspend fun createBackup(): Result<Unit> {
+        return try {
+            // Future: export to Storage or Firestore
+            updateLastSyncTime()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
     
     /**
@@ -439,3 +469,9 @@ data class FirebaseInvoice(
         )
     }
 }
+
+/** Simple sync result for UI consumption */
+data class SyncResult(
+    val uploaded: Int,
+    val downloaded: List<InvoiceRecord>
+)

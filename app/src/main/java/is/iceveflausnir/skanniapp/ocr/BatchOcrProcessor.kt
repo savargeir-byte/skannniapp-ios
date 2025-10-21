@@ -1,4 +1,4 @@
-package is.iceveflausnir.skanniapp.ocr
+package `is`.iceveflausnir.skanniapp.ocr
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -8,13 +8,13 @@ import android.util.Log
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import is.iceveflausnir.skanniapp.data.BatchScanData
-import is.iceveflausnir.skanniapp.data.ScannedReceiptData
-import is.iceveflausnir.skanniapp.data.ProcessingStatus
-import is.iceveflausnir.skanniapp.model.InvoiceRecord
-import is.iceveflausnir.skanniapp.utils.IcelandicInvoiceParser
-import is.iceveflausnir.skanniapp.utils.EdgeDetectionUtil
-import is.iceveflausnir.skanniapp.utils.ImageEnhancementUtil
+import `is`.iceveflausnir.skanniapp.data.BatchScanData
+import `is`.iceveflausnir.skanniapp.data.ScannedReceiptData
+import `is`.iceveflausnir.skanniapp.data.ProcessingStatus
+import `is`.iceveflausnir.skanniapp.model.InvoiceRecord
+import `is`.iceveflausnir.skanniapp.utils.IcelandicInvoiceParser
+import `is`.iceveflausnir.skanniapp.utils.EdgeDetectionUtil
+import `is`.iceveflausnir.skanniapp.utils.ImageEnhancementUtil
 import timber.log.Timber
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow

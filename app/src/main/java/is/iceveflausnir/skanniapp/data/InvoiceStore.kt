@@ -1,7 +1,8 @@
-package is.iceveflausnir.skanniapp.data
+package `is`.iceveflausnir.skanniapp.data
 
 import android.content.Context
-import is.iceveflausnir.skanniapp.model.InvoiceRecord
+import `is`.iceveflausnir.skanniapp.model.InvoiceRecord
+import `is`.iceveflausnir.skanniapp.model.CloudSyncStatus
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -101,11 +102,11 @@ class InvoiceStore(private val context: Context) {
         classificationConfidence = o.optDouble("classificationConfidence", 0.0),
         cloudImageUrl = o.optString("cloudImageUrl", "").takeIf { it.isNotEmpty() },
         cloudSyncStatus = try {
-            io.github.saeargeir.skanniapp.model.CloudSyncStatus.valueOf(
+            CloudSyncStatus.valueOf(
                 o.optString("cloudSyncStatus", "NOT_SYNCED")
             )
         } catch (e: Exception) {
-            io.github.saeargeir.skanniapp.model.CloudSyncStatus.NOT_SYNCED
+            CloudSyncStatus.NOT_SYNCED
         }
     )
 }

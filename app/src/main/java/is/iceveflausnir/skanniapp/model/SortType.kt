@@ -1,4 +1,4 @@
-package is.iceveflausnir.skanniapp.model
+package `is`.iceveflausnir.skanniapp.model
 
 enum class SortType {
     DATE,

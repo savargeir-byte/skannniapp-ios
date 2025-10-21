@@ -1,4 +1,4 @@
-package is.iceveflausnir.skanniapp.ui
+package `is`.iceveflausnir.skanniapp.ui
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -31,8 +31,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import is.iceveflausnir.skanniapp.model.InvoiceRecord
-import is.iceveflausnir.skanniapp.model.SortType
+import `is`.iceveflausnir.skanniapp.model.InvoiceRecord
+import `is`.iceveflausnir.skanniapp.model.SortType
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay

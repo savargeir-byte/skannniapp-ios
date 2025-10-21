@@ -1,4 +1,4 @@
-package is.iceveflausnir.skanniapp.firebase
+package `is`.iceveflausnir.skanniapp.firebase
 
 import android.content.Context
 import android.util.Log
@@ -12,7 +12,7 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import is.iceveflausnir.skanniapp.R
+import `is`.iceveflausnir.skanniapp.R
 
 /**
  * Firebase Authentication Service - Google Sign-In Only

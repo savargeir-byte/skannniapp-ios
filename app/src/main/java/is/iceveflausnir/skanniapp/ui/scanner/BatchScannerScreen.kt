@@ -1,4 +1,4 @@
-package is.iceveflausnir.skanniapp.ui.scanner
+package `is`.iceveflausnir.skanniapp.ui.scanner
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -38,10 +38,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import is.iceveflausnir.skanniapp.data.BatchScanData
-import is.iceveflausnir.skanniapp.data.ScannedReceiptData
-import is.iceveflausnir.skanniapp.data.ProcessingStatus
-import is.iceveflausnir.skanniapp.utils.IcelandicInvoiceParser
+import `is`.iceveflausnir.skanniapp.data.BatchScanData
+import `is`.iceveflausnir.skanniapp.data.ScannedReceiptData
+import `is`.iceveflausnir.skanniapp.data.ProcessingStatus
+import `is`.iceveflausnir.skanniapp.utils.IcelandicInvoiceParser
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import java.util.concurrent.Executors

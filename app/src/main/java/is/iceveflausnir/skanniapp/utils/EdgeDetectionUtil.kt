@@ -1,4 +1,4 @@
-package is.iceveflausnir.skanniapp.utils
+package `is`.iceveflausnir.skanniapp.utils
 
 import android.graphics.*
 import android.media.Image

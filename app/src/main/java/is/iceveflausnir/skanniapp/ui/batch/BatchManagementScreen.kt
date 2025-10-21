@@ -1,4 +1,4 @@
-package is.iceveflausnir.skanniapp.ui.batch
+package `is`.iceveflausnir.skanniapp.ui.batch
 
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
@@ -23,12 +23,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import is.iceveflausnir.skanniapp.data.BatchScanData
-import is.iceveflausnir.skanniapp.data.ScannedReceiptData
-import is.iceveflausnir.skanniapp.data.ProcessingStatus
-import is.iceveflausnir.skanniapp.model.InvoiceRecord
-import is.iceveflausnir.skanniapp.ocr.BatchProgress
-import is.iceveflausnir.skanniapp.ocr.BatchProcessingResult
+import `is`.iceveflausnir.skanniapp.model.BatchScanData
+import `is`.iceveflausnir.skanniapp.model.ScannedReceiptData
+import `is`.iceveflausnir.skanniapp.model.ProcessingStatus
+import `is`.iceveflausnir.skanniapp.model.InvoiceRecord
+import `is`.iceveflausnir.skanniapp.model.BatchProgress
 import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.util.*
@@ -204,7 +203,7 @@ private fun ProfessionalHeader(
                         progress != null -> "Vinnur..."
                         else -> "Tilbúið"
                     },
-                    subtitle = progress?.status ?: "Ready to process",
+                    subtitle = progress?.currentStatus ?: "Ready to process",
                     icon = Icons.Default.TrendingUp,
                     modifier = Modifier.weight(1f)
                 )
@@ -316,7 +315,7 @@ private fun ProcessingIndicator(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    progress.status,
+                    progress.currentStatus,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium
                 )
@@ -339,14 +338,7 @@ private fun ProcessingIndicator(
                 trackColor = MaterialTheme.colorScheme.primaryContainer
             )
             
-            if (progress.currentReceipt != null) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    "Vinnur úr: ${progress.currentReceipt.id}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                )
-            }
+            // currentReceipt not available in BatchProgress model at the moment
         }
     }
 }

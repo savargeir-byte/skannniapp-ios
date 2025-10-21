@@ -1,4 +1,4 @@
-package is.iceveflausnir.skanniapp.ui.theme
+package `is`.iceveflausnir.skanniapp.ui.theme
 
 import androidx.compose.ui.graphics.Color
 

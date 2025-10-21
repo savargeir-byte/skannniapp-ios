@@ -1,4 +1,4 @@
-package is.iceveflausnir.skanniapp.ui
+package `is`.iceveflausnir.skanniapp.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -23,10 +23,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import is.iceveflausnir.skanniapp.model.InvoiceRecord
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
-import is.iceveflausnir.skanniapp.model.InvoiceRecord
+import `is`.iceveflausnir.skanniapp.model.InvoiceRecord
 import java.time.YearMonth
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -54,7 +53,7 @@ fun OverviewScreen(
         }
     }
     val totalAmount = monthNotes.sumOf { it.amount }
-    val totalVat = monthNotes.sumOf { it.vat }
+    val totalVat = monthNotes.sumOf { it.vat ?: 0.0 }
 
     val sheetState = rememberModalBottomSheetState()
     var showSheet by remember { mutableStateOf(false) }

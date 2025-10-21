@@ -1,4 +1,4 @@
-mápackage is.iceveflausnir.skanniapp.storage
+package `is`.iceveflausnir.skanniapp.storage
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -166,9 +166,9 @@ class FirebaseStorageManager(
         Timber.d(TAG, "Resizing bitmap from ${width}x${height}")
         
         val scale = if (width > height) {
-            MAX_IMAGE_SIZE.toFloat() / width
+            MAX_IMAGE_SIZE.toFloat() / width.toFloat()
         } else {
-            MAX_IMAGE_SIZE.toFloat() / height
+            MAX_IMAGE_SIZE.toFloat() / height.toFloat()
         }
         
         val newWidth = (width * scale).toInt()
@@ -192,7 +192,7 @@ class FirebaseStorageManager(
             
             val listResult = storageRef.listAll().await()
             
-            listResult.items.mapNotNull { item ->
+            listResult.items.mapNotNull { item: StorageReference ->
                 try {
                     item.downloadUrl.await().toString()
                 } catch (e: Exception) {

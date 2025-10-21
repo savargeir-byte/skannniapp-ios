@@ -1,4 +1,4 @@
-package is.iceveflausnir.skanniapp
+package `is`.iceveflausnir.skanniapp
 
 import android.content.Intent
 import android.os.Bundle
@@ -17,7 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import is.iceveflausnir.skanniapp.ui.theme.SkanniAppTheme
+import `is`.iceveflausnir.skanniapp.ui.theme.SkanniAppTheme
 
 class SplashActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
