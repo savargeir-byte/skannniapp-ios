@@ -1,4 +1,4 @@
-*.iml
+openai.properties*.iml
 .gradle
 /local.properties
 /.idea/caches

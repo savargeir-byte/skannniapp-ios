@@ -3,6 +3,19 @@ apply plugin: 'org.jetbrains.kotlin.android'
 apply plugin: 'com.google.gms.google-services'
 // Removed kotlin-kapt as we're using Firebase instead of Room
 
+// Optional OpenAI configuration (safe defaults). Provide via:
+// 1) Gradle properties (-P OPENAI_API_KEY=...) OR
+// 2) Environment variables (OPENAI_API_KEY/OPENAI_MODEL/OPENAI_BASE_URL) OR
+// 3) Local file at project root: openai.properties (NOT committed)
+def _openAiProps = new Properties()
+def _openAiPropsFile = rootProject.file('openai.properties')
+if (_openAiPropsFile.exists()) {
+    _openAiProps.load(new FileInputStream(_openAiPropsFile))
+}
+def OPENAI_API_KEY = project.hasProperty('OPENAI_API_KEY') ? project.property('OPENAI_API_KEY') : ((System.getenv('OPENAI_API_KEY') ?: _openAiProps.getProperty('OPENAI_API_KEY')) ?: "")
+def OPENAI_MODEL = project.hasProperty('OPENAI_MODEL') ? project.property('OPENAI_MODEL') : ((System.getenv('OPENAI_MODEL') ?: _openAiProps.getProperty('OPENAI_MODEL')) ?: "gpt-4o-mini")
+def OPENAI_BASE_URL = project.hasProperty('OPENAI_BASE_URL') ? project.property('OPENAI_BASE_URL') : ((System.getenv('OPENAI_BASE_URL') ?: _openAiProps.getProperty('OPENAI_BASE_URL')) ?: "https://api.openai.com/v1")
+
 android {
     namespace 'is.iceveflausnir.skanniapp'
     compileSdk 34
@@ -21,6 +34,11 @@ android {
         
         // Required for Google Play Store
         resConfigs "en", "is"  // Limit to supported languages
+
+        // Expose optional AI config to BuildConfig (empty by default)
+        buildConfigField "String", "OPENAI_API_KEY", "\"${OPENAI_API_KEY}\""
+        buildConfigField "String", "OPENAI_MODEL", "\"${OPENAI_MODEL}\""
+        buildConfigField "String", "OPENAI_BASE_URL", "\"${OPENAI_BASE_URL}\""
     }
 
     buildTypes {
@@ -74,6 +92,7 @@ android {
     
     buildFeatures {
         compose true
+        buildConfig true
     }
     
     composeOptions {

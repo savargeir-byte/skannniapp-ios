@@ -392,19 +392,12 @@ fun InvoiceScannerScreen(
 
                                         Log.d("InvoiceScanner", "Starting OCR analysis - analyzing: $analyzing, cropBox: $cropBox")
 
-                                        // Create InputImage from a safe NV21 copy and close ImageProxy immediately
-                                        val nv21 = yuv420ToNv21(imageProxy)
+                                        // Create InputImage directly from MediaImage to avoid NV21 conversion issues
                                         val width = imageProxy.width
                                         val height = imageProxy.height
                                         val rotation = imageProxy.imageInfo.rotationDegrees
-                                        val inputImage = InputImage.fromByteArray(
-                                            nv21,
-                                            width,
-                                            height,
-                                            rotation,
-                                            android.graphics.ImageFormat.NV21
-                                        )
-                                        Log.d("InvoiceScanner", "Created InputImage from NV21: ${width}x${height}, rotation: ${rotation}")
+                                        val inputImage = InputImage.fromMediaImage(mediaImage, rotation)
+                                        Log.d("InvoiceScanner", "Created InputImage from MediaImage: ${width}x${height}, rotation: ${rotation}")
 
                                         Log.d("InvoiceScanner", "Recognizer object: $recognizer")
                                         Log.d("InvoiceScanner", "Processing image with ML Kit...")
@@ -487,12 +480,13 @@ fun InvoiceScannerScreen(
                                                     Log.e("InvoiceScanner", "OCR task failed", task.exception)
                                                 }
                                                 ocrInFlight = false
+                                                // Close the image after processing completes
+                                                try { imageProxy.close() } catch (_: Exception) {}
                                             }
                                     }
                                 }
                             } finally {
-                                // Close immediately since we passed a safe byte array to ML Kit
-                                try { imageProxy.close() } catch (_: Exception) {}
+                                // Do not close here; closed in onComplete to ensure ML Kit can access the image
                             }
                         }
                         

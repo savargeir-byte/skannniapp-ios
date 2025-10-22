@@ -42,6 +42,7 @@ import `is`.iceveflausnir.skanniapp.data.firebase.FirebaseLearningService
 import `is`.iceveflausnir.skanniapp.data.firebase.UserFeedbackManager
 import `is`.iceveflausnir.skanniapp.utils.CorrectionType
 import `is`.iceveflausnir.skanniapp.firebase.FirebaseAuthService
+import `is`.iceveflausnir.skanniapp.ocr.AiOcrProcessor
 
 class MainActivity : ComponentActivity() {
     val invoiceStore by lazy { InvoiceStore(this) }
@@ -67,6 +68,7 @@ class MainActivity : ComponentActivity() {
 fun AppRoot() {
     val activity = androidx.compose.ui.platform.LocalContext.current as MainActivity
     val scope = rememberCoroutineScope()
+    val aiOcr by remember { mutableStateOf(AiOcrProcessor(activity)) }
     var navScreen by remember { mutableStateOf("home") }
     var selectedMonth by remember { mutableStateOf(YearMonth.now()) }
     var notes by remember { mutableStateOf(activity.invoiceStore.loadAll()) }
@@ -108,9 +110,27 @@ fun AppRoot() {
                             showScanner = false
                             scope.launch {
                                 try {
-                                    val textFinal = if (scannedText.isBlank() && imageUri != null) {
-                                        ocrFromUri(imageUri)
-                                    } else scannedText
+                                    var textFinal = scannedText
+
+                                    // Prefer AI OCR first when we have an image (uses key if configured)
+                                    if (textFinal.isBlank() && imageUri != null) {
+                                        try {
+                                            activity.contentResolver.openInputStream(imageUri)?.use { input ->
+                                                val bmp = android.graphics.BitmapFactory.decodeStream(input)
+                                                if (bmp != null) {
+                                                    val aiText = aiOcr.processImage(bmp)
+                                                    if (aiText.isNotBlank()) {
+                                                        textFinal = aiText
+                                                    }
+                                                }
+                                            }
+                                        } catch (_: Exception) { }
+                                    }
+
+                                    // Fallback to on-device ML Kit if AI returns blank or not configured
+                                    if (textFinal.isBlank() && imageUri != null) {
+                                        textFinal = ocrFromUri(imageUri)
+                                    }
                                     val parsed = IcelandicInvoiceParser.parseInvoiceText(textFinal)
                                     val date = normalizeDate(parsed.date)
                                     var invoice = InvoiceRecord(
