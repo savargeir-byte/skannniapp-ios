@@ -46,6 +46,7 @@ object IcelandicInvoiceParser {
     private val icelandicVendors = listOf(
         // Matvöruverslanir
         "Bónus", "Nettó", "Krónan", "Hagkaup", "Costco", "Kea", "Rúmfatalagerinn",
+        "Market", "Market.is",
         "10-11", "Krambúðin", "Samkaup", "ÁTVR", "Vínbúðin", "Prís",
         
         // Veitingastaðir og skyndibitastaðir
@@ -136,10 +137,16 @@ object IcelandicInvoiceParser {
     )
     
         private val vatPatterns = listOf(
+        // Percentage-specific VAT lines (24% and 11% common in IS)
         Pattern.compile("vsk\\s*24%:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("virðisaukaskattur:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("vat\\s*24%:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
         Pattern.compile("24%\\s*vsk:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("vsk\\s*11%:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("11%\\s*vsk:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
+        // Bare percent VAT amounts without explicit VSK keyword (some receipts list like "11%  1.910 kr")
+    Pattern.compile("(?m)\\b(24|11)%\\s*:?\\s*([0-9., ]+)\\s*kr?", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("vat\\s*(24%|11%)?:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
+        // Generic VAT amount lines
+        Pattern.compile("virðisaukaskattur:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
         Pattern.compile("vsk:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
         Pattern.compile("mvsk:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE)
     )
@@ -152,10 +159,25 @@ object IcelandicInvoiceParser {
     )
     
     private val invoiceNumberPatterns = listOf(
+        // Common Icelandic variants
         Pattern.compile("reikningsnúmer:?\\s*([0-9A-Za-z-]+)", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("invoice:?\\s*([0-9A-Za-z-]+)", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("reikningsnr\\.?:?\\s*([0-9A-Za-z-]+)", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("reikningur\\s*nr\\.?:?\\s*([0-9A-Za-z-]+)", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("reikn\\.?\\s*nr\\.?:?\\s*([0-9A-Za-z-]+)", Pattern.CASE_INSENSITIVE),
         Pattern.compile("kvittun:?\\s*([0-9A-Za-z-]+)", Pattern.CASE_INSENSITIVE),
+        // Generic fallbacks
+        Pattern.compile("invoice:?\\s*([0-9A-Za-z-]+)", Pattern.CASE_INSENSITIVE),
         Pattern.compile("nr\\.?:?\\s*([0-9A-Za-z-]+)", Pattern.CASE_INSENSITIVE)
+    )
+
+    // Subtotal (net, án VSK) patterns to help compute VAT correctly when present
+    private val subtotalPatterns = listOf(
+        Pattern.compile("án\\s*vsk\\.?:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("án\\s*vsk\\.?:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("nettó:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("netto:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("vsk\\s*grunnur:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("brúttó:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE)
     )
     
     data class ParsedInvoice(
@@ -183,7 +205,7 @@ object IcelandicInvoiceParser {
     val cleanedText = cleanOcrText(improvedText)
         
     // Split by real newlines (Windows/Unix)
-    val lines = text.split(Regex("\\r?\\n")).map { it.trim() }
+    // val lines = text.split(Regex("\\r?\\n")).map { it.trim() }
         var confidence = 0f
         
                 // Find vendor
@@ -242,6 +264,26 @@ object IcelandicInvoiceParser {
             items = items,
             confidence = confidence
         )
+    }
+
+    /**
+     * Let AI OCR "teach" our parser by recording a simple character substitution
+     * between ML text and AI text. We compare equal-length prefixes to extract
+     * one differing character pair and send that to learning.
+     */
+    fun reportAiTeaching(mlText: String, aiText: String) {
+        try {
+            val ml = mlText.trim()
+            val ai = aiText.trim()
+            if (ml.isEmpty() || ai.isEmpty()) return
+            val maxLen = listOf(ml.length, ai.length, 120).minOrNull() ?: return
+            if (maxLen < 5) return
+            val mlSeg = ml.substring(0, maxLen)
+            val aiSeg = ai.substring(0, maxLen)
+            // Reuse correction channel for character substitution learning
+            learningService?.reportCharacterSubstitution(mlSeg, aiSeg)
+            Log.d(TAG, "AI teaching reported from ML(${mlSeg.length}) vs AI(${aiSeg.length})")
+        } catch (_: Exception) { }
     }
     
     private fun findVendor(lines: List<String>): String {
@@ -324,7 +366,8 @@ object IcelandicInvoiceParser {
     }
     
             private fun findAmount(text: String): Double {
-        val amounts = mutableListOf<Pair<Double, String>>()
+        data class FoundAmount(val value: Double, val raw: String, val weight: Int, val source: String)
+        val amounts = mutableListOf<FoundAmount>()
         
         // Use Firebase learning patterns for total keywords
         val totalKeywords = learningService?.getTotalAmountKeywords() ?: 
@@ -351,11 +394,23 @@ object IcelandicInvoiceParser {
                         Log.d(TAG, "     ⚠️ SKIPPED - Discount line detected: '$fullLine'")
                         continue
                     }
+                    // Skip lines that clearly refer to VAT to avoid picking VAT as total
+                    if (fullLine.contains("vsk") || fullLine.contains("mvsk") || fullLine.contains("virðisauk") || fullLine.contains("virdisauk")) {
+                        Log.d(TAG, "     ⚠️ SKIPPED - VAT line detected: '$fullLine'")
+                        continue
+                    }
                     
                     val parsed = parseIcelandicNumber(amountStr)
                     if (parsed != null && parsed > 0) {
                         Log.d(TAG, "     ✅ Parsed as: $parsed kr")
-                        amounts.add(Pair(parsed, amountStr))
+                        // Weighting: prefer explicit total labels
+                        val p = pattern.pattern().lowercase()
+                        val weight = when {
+                            p.contains("samtals") || p.contains("alls") || p.contains("heildarupphæð") || p.contains("total") || p.contains("til\\s+greiðslu") || p.contains("að\\s+greiða") || p.contains("greiðsla") -> 3
+                            p.contains("isk") || p.contains("kr\\s*samtals") || p.contains("kr\\s*alls") -> 2
+                            else -> 1
+                        }
+                        amounts.add(FoundAmount(parsed, amountStr, weight, p))
                     } else {
                         Log.d(TAG, "     ❌ Failed to parse or invalid: $parsed")
                     }
@@ -408,7 +463,8 @@ object IcelandicInvoiceParser {
                     val parsed = parseIcelandicNumber(line)
                     if (parsed != null && parsed > 0) {
                         Log.d(TAG, "   ✅ Standalone amount: '$line' -> $parsed kr")
-                        amounts.add(Pair(parsed, line))
+                        // Contextual standalone totals get medium weight
+                        amounts.add(FoundAmount(parsed, line, 2, "standalone_with_context"))
                     } else {
                         Log.d(TAG, "   ❌ Failed to parse standalone amount: '$line'")
                     }
@@ -422,16 +478,12 @@ object IcelandicInvoiceParser {
             Log.w(TAG, "No amounts found in text!")
             return 0.0
         }
-        
-        // Return the largest reasonable amount found
-        // This helps prioritize total amounts over item prices
-        val filtered = amounts.map { it.first }.filter { it < 10000000 } // Max 10M kr sanity check
-        val result = filtered.maxOrNull() ?: 0.0
-        
-        Log.d(TAG, "All amounts found: ${amounts.joinToString { "${it.second}=${it.first}" }}")
-        Log.d(TAG, "Selected amount: $result kr")
-        
-        return result
+        // Choose the best candidate by weight first, then by value
+        val filtered = amounts.filter { it.value in 1.0..10000000.0 }
+        val best = filtered.maxWithOrNull(compareBy<FoundAmount> { it.weight }.thenBy { it.value })
+        Log.d(TAG, "All amounts found: ${amounts.joinToString { "${it.raw}=${it.value} (w=${it.weight})" }}")
+        Log.d(TAG, "Selected amount: ${best?.value} kr (w=${best?.weight}, src=${best?.source})")
+        return best?.value ?: 0.0
     }
     
     /**
@@ -486,8 +538,11 @@ object IcelandicInvoiceParser {
                         Log.v(TAG, "  Detected Icelandic thousands format: ${parts[0]}.${parts[1]} -> ${parts[0]}${parts[1]}")
                         (parts[0] + parts[1]).toDouble()
                     } else if (parts[1].length <= 2) {
-                        // Decimal separator: 1234.56
-                        parts[0].toDouble() + (parts[1].toDouble() / 100.0)
+                        // Decimal separator: 1234.5 or 1234.56
+                        // Use dynamic divisor based on decimal length to avoid 3.9 -> 3.09 type errors
+                        val decLen = parts[1].length
+                        val divisor = if (decLen == 0) 1.0 else if (decLen == 1) 10.0 else 100.0
+                        parts[0].toDouble() + (parts[1].toDouble() / divisor)
                     } else {
                         // Thousands separator: 1.234
                         noSpaces.replace(".", "").toDouble()
@@ -498,8 +553,10 @@ object IcelandicInvoiceParser {
                 commaCount == 1 && dotCount == 0 -> {
                     val parts = noSpaces.split(',')
                     if (parts[1].length <= 2) {
-                        // Decimal separator: 1234,56
-                        parts[0].toDouble() + (parts[1].toDouble() / 100.0)
+                        // Decimal separator: 1234,5 or 1234,56
+                        val decLen = parts[1].length
+                        val divisor = if (decLen == 0) 1.0 else if (decLen == 1) 10.0 else 100.0
+                        parts[0].toDouble() + (parts[1].toDouble() / divisor)
                     } else {
                         // Thousands separator: 1,234
                         noSpaces.replace(",", "").toDouble()
@@ -527,18 +584,10 @@ object IcelandicInvoiceParser {
                 else -> noSpaces.replace(",", ".").toDouble()
             }
             
-            // Sanity check - Icelandic receipts typically don't have decimals (amounts in whole króna)
-            // If we got a very small number, it's likely a parsing error
-            val finalResult = if (result < 1.0 && result > 0) {
-                // Likely misinterpreted thousands separator as decimal
-                Log.v(TAG, "  Small number detected, multiplying by 1000: $result -> ${result * 1000}")
-                result * 1000
-            } else {
-                result
-            }
-            
-            Log.v(TAG, "  Parsed successfully: $finalResult")
-            finalResult
+            // Round to whole króna, since Icelandic receipts are typically in whole ISK
+            val finalRounded = kotlin.math.round(result)
+            Log.v(TAG, "  Parsed successfully: $finalRounded (from $result)")
+            finalRounded
             
         } catch (e: NumberFormatException) {
             // If all else fails, try extracting just digits
@@ -556,24 +605,43 @@ object IcelandicInvoiceParser {
     }
     
         private fun findVat(text: String, totalAmount: Double): Double {
+        // 1) Prefer explicit VAT amount lines; sum if multiple rates are listed
+        var explicitVat = 0.0
         for (pattern in vatPatterns) {
             val matcher = pattern.matcher(text)
-            if (matcher.find()) {
-                val vatStr = matcher.group(1)
+            while (matcher.find()) {
+                // Some patterns have 1 group, some have 2 (when capturing optional % group)
+                val gCount = matcher.groupCount()
+                val vatStr = if (gCount >= 2 && matcher.group(2) != null) matcher.group(2) else matcher.group(1)
                 if (vatStr != null) {
                     val parsed = parseIcelandicNumber(vatStr)
                     if (parsed != null && parsed > 0) {
-                        return parsed
+                        explicitVat += parsed
                     }
                 }
             }
         }
-        
-        // If no explicit VAT found, calculate 24% from total
+        if (explicitVat > 0) return kotlin.math.round(explicitVat)
+        // 2) If there is a line with subtotal (án VSK / Nettó), derive VAT = total - subtotal
         if (totalAmount > 0) {
-            return totalAmount * 0.24 / 1.24
+            for (pattern in subtotalPatterns) {
+                val m = pattern.matcher(text)
+                if (m.find()) {
+                    val subStr = m.group(1)
+                    val sub = subStr?.let { parseIcelandicNumber(it) }
+                    if (sub != null && sub > 0 && totalAmount >= sub) {
+                        val vat = kotlin.math.max(0.0, kotlin.math.round(totalAmount - sub))
+                        return vat
+                    }
+                }
+            }
         }
-        
+
+        // 3) Fallback: assume 24% VAT included in total and derive VAT component
+        if (totalAmount > 0) {
+            return kotlin.math.round(totalAmount * 0.24 / 1.24)
+        }
+
         return 0.0
     }
     

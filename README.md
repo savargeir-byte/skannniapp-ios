@@ -56,6 +56,10 @@ cd New-SkanniApp
 ./gradlew assembleDebug
 ```
 
+### Documentation
+- Firebase setup (Íslenska): [docs/FIREBASE_SETUP_IS.md](docs/FIREBASE_SETUP_IS.md)
+- Firebase setup (English): [docs/FIREBASE_SETUP_EN.md](docs/FIREBASE_SETUP_EN.md)
+
 ### Features
 - 📱 **Professional UI** with gradient backgrounds
 - 🎯 **Logo Integration** - SkanniApp and Ice Veflausnir logos

@@ -39,9 +39,23 @@ class SplashActivity : ComponentActivity() {
             val isDebug = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
             if (isDebug) {
                 appCheck.installAppCheckProviderFactory(DebugAppCheckProviderFactory.getInstance())
+                // Hint in logs to help register the Debug token if Enforcement is ON
+                android.util.Log.i("AppCheck", "Debug App Check provider installed. If Firestore/Storage are Enforced, register this device's debug token from logcat.")
             } else {
                 appCheck.installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
             }
+            // Ensure tokens auto-refresh while the app is used
+            try { appCheck.setTokenAutoRefreshEnabled(true) } catch (_: Throwable) {}
+            // Fetch one token to verify availability and expiry in logs
+            try {
+                appCheck.getAppCheckToken(false)
+                    .addOnSuccessListener { token ->
+                        android.util.Log.i("AppCheck", "App Check token acquired (len=${token.token.length}, exp=${token.expireTimeMillis})")
+                    }
+                    .addOnFailureListener { e ->
+                        android.util.Log.w("AppCheck", "Failed to acquire App Check token", e)
+                    }
+            } catch (_: Throwable) {}
         } catch (_: Throwable) {}
         
         setContent {

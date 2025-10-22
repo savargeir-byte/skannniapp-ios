@@ -543,13 +543,16 @@ private fun ExpandedInvoiceDialog(
                 // Date
                 DetailRow("Dagsetning:", invoice.date)
                 // Amount
-                DetailRow("Upphæð:", "${"%.2f".format(invoice.amount)} kr")
+                DetailRow("Upphæð:", "${"%.0f".format(invoice.amount)} kr")
                 // VAT
-                DetailRow("VSK:", "${"%.2f".format(invoice.vat)} kr")
+                DetailRow("VSK:", "${"%.0f".format(invoice.vat)} kr")
+                // Subtotal (derived)
+                val netAmount = kotlin.math.max(0.0, kotlin.math.round(invoice.amount - invoice.vat))
+                DetailRow("Án VSK:", "${"%.0f".format(netAmount)} kr")
                 // Total
                 DetailRow(
                     "Heildarupphæð:",
-                    "${"%.2f".format(invoice.amount)} kr",
+                    "${"%.0f".format(invoice.amount)} kr",
                     isTotal = true
                 )
 

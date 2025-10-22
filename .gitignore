@@ -1,3 +1,4 @@
+openai.properties
 openai.properties*.iml
 .gradle
 /local.properties

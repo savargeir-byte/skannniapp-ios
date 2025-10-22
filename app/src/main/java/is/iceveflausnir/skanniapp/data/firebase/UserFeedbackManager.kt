@@ -1,6 +1,7 @@
 package `is`.iceveflausnir.skanniapp.data.firebase
 
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 import timber.log.Timber
@@ -90,9 +91,22 @@ class UserFeedbackManager {
                 updateData["numberFormats"] = FieldValue.arrayUnion(numberFormat)
             }
 
-            firestore.runTransaction { transaction ->
-                transaction.update(docRef, updateData)
-            }.await()
+            // Upsert total_amount_patterns (merge to create if missing)
+            docRef.set(updateData, SetOptions.merge()).await()
+
+            // Also upsert decimal_patterns for number format discovery so downloads will pick it up
+            numberFormat?.let { fmt ->
+                val decimalDoc = learningDataRef.document(METADATA_DOC)
+                    .collection(AMOUNT_PATTERNS_COLLECTION)
+                    .document("decimal_patterns")
+                decimalDoc.set(
+                    mapOf(
+                        "formats" to FieldValue.arrayUnion(fmt),
+                        "lastUpdated" to FieldValue.serverTimestamp()
+                    ),
+                    SetOptions.merge()
+                ).await()
+            }
 
             Timber.d("Amount correction reported: $ocrText -> $userCorrectedAmount")
         } catch (e: Exception) {
@@ -141,22 +155,28 @@ class UserFeedbackManager {
 
     suspend fun reportUserCorrection() {
         try {
-            val docRef = learningDataRef.document(METADATA_DOC)
+            val statsDoc = learningDataRef.document(METADATA_DOC)
                 .collection(PERFORMANCE_METRICS_COLLECTION)
                 .document("daily_stats")
-            firestore.runTransaction { transaction ->
-                transaction.update(
-                    docRef,
-                    mapOf(
-                        "userCorrections" to FieldValue.increment(1)
-                    )
-                )
-            }.await()
 
-            learningDataRef.document(METADATA_DOC).update(
-                "totalCorrections",
-                FieldValue.increment(1)
+            // Upsert daily_stats and increment userCorrections
+            statsDoc.set(
+                mapOf(
+                    "userCorrections" to FieldValue.increment(1),
+                    "lastSeen" to FieldValue.serverTimestamp()
+                ),
+                SetOptions.merge()
             ).await()
+
+            // Upsert totalCorrections on metadata
+            learningDataRef.document(METADATA_DOC)
+                .set(
+                    mapOf(
+                        "totalCorrections" to FieldValue.increment(1),
+                        "lastSeen" to FieldValue.serverTimestamp()
+                    ),
+                    SetOptions.merge()
+                ).await()
         } catch (e: Exception) {
             Timber.e(e, "Failed to report user correction")
         }

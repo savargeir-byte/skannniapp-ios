@@ -113,6 +113,21 @@ class FirebaseLearningService(
         }
     }
 
+    fun reportCharacterSubstitution(errorText: String, correctedText: String) {
+        scope.launch {
+            try {
+                feedbackManager.reportCharacterSubstitution(errorText, correctedText)
+                Timber.d("Character substitution reported from AI teaching")
+                if (_isOnline.value) {
+                    delay(1500)
+                    syncLearningPatterns()
+                }
+            } catch (e: Exception) {
+                Timber.e(e, "Failed to report character substitution")
+            }
+        }
+    }
+
     fun applyLearningPatterns(ocrText: String): String {
         val patterns = getCurrentPatterns() ?: return ocrText
         var improvedText = ocrText

@@ -1,4 +1,4 @@
-# 🛡️ Firebase App Check Setup - Play Integrity
+gerðu skref# 🛡️ Firebase App Check Setup - Play Integrity
 
 Firebase App Check verndar API calls með því að staðfesta að requests komi frá þínu raunverulega app-i.
 

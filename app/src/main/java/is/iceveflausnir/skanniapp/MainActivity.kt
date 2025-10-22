@@ -91,7 +91,20 @@ fun AppRoot() {
                 val image = InputImage.fromBitmap(enhanced, 0)
                 val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
                 val result = recognizer.process(image).await()
-                result.text ?: ""
+                result.text
+            } ?: ""
+        } catch (_: Exception) { "" }
+    }
+
+    // Raw full-image OCR without enhancement (as an extra fallback)
+    suspend fun ocrFromUriRaw(uri: Uri): String {
+        return try {
+            activity.contentResolver.openInputStream(uri)?.use { input ->
+                val bmp = BitmapFactory.decodeStream(input) ?: return ""
+                val image = InputImage.fromBitmap(bmp, 0)
+                val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                val result = recognizer.process(image).await()
+                result.text
             } ?: ""
         } catch (_: Exception) { "" }
     }
@@ -110,28 +123,70 @@ fun AppRoot() {
                             showScanner = false
                             scope.launch {
                                 try {
-                                    var textFinal = scannedText
+                                    // Collect multiple OCR candidates and pick the one that parses best
+                                    val candidates = mutableListOf<Pair<String,String>>()
 
-                                    // Prefer AI OCR first when we have an image (uses key if configured)
-                                    if (textFinal.isBlank() && imageUri != null) {
+                                    // 1) Live preview text
+                                    if (scannedText.isNotBlank()) {
+                                        candidates += "live" to scannedText
+                                    }
+
+                                    // 2) ML Kit on enhanced image (captured)
+                                    if (imageUri != null) {
+                                        val mlEnhanced = ocrFromUri(imageUri)
+                                        if (mlEnhanced.isNotBlank()) candidates += "ml_enhanced" to mlEnhanced
+                                    }
+
+                                    // 3) AI OCR on captured image (if configured)
+                                    if (imageUri != null) {
                                         try {
                                             activity.contentResolver.openInputStream(imageUri)?.use { input ->
                                                 val bmp = android.graphics.BitmapFactory.decodeStream(input)
                                                 if (bmp != null) {
                                                     val aiText = aiOcr.processImage(bmp)
-                                                    if (aiText.isNotBlank()) {
-                                                        textFinal = aiText
-                                                    }
+                                                    if (aiText.isNotBlank()) candidates += "ai_vision" to aiText
                                                 }
                                             }
                                         } catch (_: Exception) { }
                                     }
 
-                                    // Fallback to on-device ML Kit if AI returns blank or not configured
-                                    if (textFinal.isBlank() && imageUri != null) {
-                                        textFinal = ocrFromUri(imageUri)
+                                    // 4) Raw full-image ML Kit (no enhancement)
+                                    if (imageUri != null) {
+                                        val mlRaw = ocrFromUriRaw(imageUri)
+                                        if (mlRaw.isNotBlank()) candidates += "ml_raw" to mlRaw
                                     }
-                                    val parsed = IcelandicInvoiceParser.parseInvoiceText(textFinal)
+
+                                    // If nothing produced text, keep possibly empty scannedText to proceed gracefully
+                                    if (candidates.isEmpty()) candidates += "empty" to scannedText
+
+                                    // Evaluate candidates by parsing; prefer those with amount>0, then by confidence, then by length
+                                    var bestSource = candidates.first().first
+                                    var bestText = candidates.first().second
+                                    var bestScore = -1.0f
+                                    for ((src, txt) in candidates) {
+                                        val p = IcelandicInvoiceParser.parseInvoiceText(txt)
+                                        val hasAmount = (p.amount > 0)
+                                        // Score: amount bonus + confidence + length factor (tiny weight)
+                                        // Boost AI candidate slightly to let AI lead early learning if it's reasonable
+                                        val aiBoost = if (src == "ai_vision") 0.2f else 0f
+                                        val score = (if (hasAmount) 1f else 0f) * 1.0f + p.confidence + (txt.length.coerceAtMost(4000) / 4000f) * 0.1f + aiBoost
+                                        android.util.Log.d("Main", "OCR candidate '$src': len=${'$'}{txt.length}, amount=${'$'}{p.amount}, vat=${'$'}{p.vat}, conf=${'$'}{p.confidence}, score=${'$'}score")
+                                        if (score > bestScore) {
+                                            bestScore = score
+                                            bestSource = src
+                                            bestText = txt
+                                        }
+                                    }
+
+                                    android.util.Log.d("Main", "Selected OCR source='$bestSource' with len=${'$'}{bestText.length} (candidates=${'$'}{candidates.size})")
+                                    // If AI and ML candidates both exist, let AI "teach" by reporting substitution patterns
+                                    val aiPair = candidates.find { it.first == "ai_vision" }?.second
+                                    val mlPair = candidates.find { it.first == "ml_enhanced" }?.second
+                                        ?: candidates.find { it.first == "ml_raw" }?.second
+                                    if (!aiPair.isNullOrBlank() && !mlPair.isNullOrBlank()) {
+                                        IcelandicInvoiceParser.reportAiTeaching(mlPair, aiPair)
+                                    }
+                                    val parsed = IcelandicInvoiceParser.parseInvoiceText(bestText)
                                     val date = normalizeDate(parsed.date)
                                     var invoice = InvoiceRecord(
                                         id = System.currentTimeMillis(),
@@ -142,7 +197,7 @@ fun AppRoot() {
                                         vat = parsed.vat,
                                         imagePath = imageUri?.toString(),
                                         invoiceNumber = parsed.invoiceNumber,
-                                        ocrText = textFinal
+                                        ocrText = bestText
                                     )
                                     activity.invoiceStore.add(invoice)
                                     notes = activity.invoiceStore.loadAll()
@@ -255,6 +310,14 @@ fun AppRoot() {
                                     return@launch
                                 }
                                 Toast.makeText(activity, "Samstilli við skýið...", Toast.LENGTH_SHORT).show()
+                                // Debug probe write first to surface App Check / rules errors quickly
+                                try {
+                                    val probe = activity.firebaseData.debugProbeWrite()
+                                    if (probe.isFailure) {
+                                        val msg = probe.exceptionOrNull()?.message ?: "probe failed"
+                                        Toast.makeText(activity, "Probe villa: $msg", Toast.LENGTH_LONG).show()
+                                    }
+                                } catch (_: Exception) {}
                                 val result = activity.firebaseData.performFullSync(notes)
                                 if (result.isSuccess) {
                                     Toast.makeText(activity, "Samstilling lokið", Toast.LENGTH_SHORT).show()

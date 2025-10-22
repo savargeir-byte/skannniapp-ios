@@ -1,6 +1,7 @@
 package `is`.iceveflausnir.skanniapp.firebase
 
 import android.util.Log
+import `is`.iceveflausnir.skanniapp.BuildConfig
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 import java.io.File
+import android.net.Uri
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -49,6 +51,33 @@ class FirebaseDataService {
         private const val USERS_COLLECTION = "users"
         private const val INVOICES_COLLECTION = "invoices"
         private const val TIMESTAMPS_FIELD = "timestamps"
+    }
+
+    /**
+     * Debug-only probe write to verify Firestore permissions and path
+     * Creates a tiny document under users/{uid}/invoices/ with kind="probe".
+     */
+    suspend fun debugProbeWrite(): Result<Unit> {
+        return try {
+            val invoicesCollection = getUserInvoicesCollection()
+                ?: return Result.failure(Exception("User not authenticated"))
+
+            val now = com.google.firebase.Timestamp.now()
+            val doc = mapOf(
+                "kind" to "probe",
+                "message" to "Firestore write OK",
+                "createdAt" to now,
+                "appVersion" to (try { BuildConfig.VERSION_NAME } catch (_: Exception) { "unknown" })
+            )
+
+            val id = "probe_" + now.seconds + "_" + now.nanoseconds
+            invoicesCollection.document(id).set(doc).await()
+            Log.i(TAG, "Debug probe written: $id")
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "Debug probe write failed", e)
+            Result.failure(e)
+        }
     }
 
     /**
@@ -318,21 +347,39 @@ class FirebaseDataService {
         return try {
             val userId = getCurrentUserId()
                 ?: return Result.failure(Exception("User not authenticated"))
-            
-            val imageFile = File(localImagePath)
-            if (!imageFile.exists()) {
-                return Result.failure(Exception("Image file not found: $localImagePath"))
-            }
-            
+
             val storageRef = storage.reference
                 .child("users")
                 .child(userId)
                 .child("invoices")
                 .child("invoice_${invoiceId}_${System.currentTimeMillis()}.jpg")
-            
-            val uploadTask = storageRef.putFile(android.net.Uri.fromFile(imageFile)).await()
+
+            // Support both file:// and content:// URIs captured by CameraX / system pickers
+            val srcUri = try { Uri.parse(localImagePath) } catch (e: Exception) { null }
+
+            val effectiveUri: Uri? = when {
+                srcUri == null -> null
+                srcUri.scheme.equals("content", ignoreCase = true) -> srcUri
+                srcUri.scheme.equals("file", ignoreCase = true) -> srcUri
+                localImagePath.startsWith("/") -> Uri.fromFile(File(localImagePath))
+                else -> srcUri // attempt as-is
+            }
+
+            if (effectiveUri == null) {
+                return Result.failure(Exception("Invalid image URI: $localImagePath"))
+            }
+
+            // If it's a file:// URI, sanity check existence to provide clearer error
+            if ("file".equals(effectiveUri.scheme, true)) {
+                val f = File(effectiveUri.path ?: "")
+                if (!f.exists()) {
+                    return Result.failure(Exception("Image file not found: ${effectiveUri.path}"))
+                }
+            }
+
+            val uploadTask = storageRef.putFile(effectiveUri).await()
             val downloadUrl = uploadTask.storage.downloadUrl.await()
-            
+
             Log.i(TAG, "Image uploaded successfully: ${downloadUrl}")
             Result.success(downloadUrl.toString())
         } catch (e: Exception) {
