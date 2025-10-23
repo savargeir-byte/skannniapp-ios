@@ -42,6 +42,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import `is`.iceveflausnir.skanniapp.utils.IcelandicInvoiceParser
+import `is`.iceveflausnir.skanniapp.utils.DocumentDetector
 import `is`.iceveflausnir.skanniapp.ocr.AiOcrProcessor
 import android.graphics.BitmapFactory
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -51,6 +52,9 @@ import kotlinx.coroutines.GlobalScope
 import java.util.concurrent.Executors
 import java.io.ByteArrayOutputStream
 import android.hardware.camera2.CaptureRequest
+import org.opencv.android.OpenCVLoader
+import org.opencv.core.Point
+import androidx.compose.ui.geometry.Offset
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,6 +71,16 @@ fun InvoiceScannerScreen(
     val executor = remember { Executors.newSingleThreadExecutor() }
     val recognizer = remember { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     val aiOcrProcessor = remember { AiOcrProcessor(context) }
+    val documentDetector = remember { DocumentDetector() }
+    
+    // Initialize OpenCV
+    LaunchedEffect(Unit) {
+        if (!OpenCVLoader.initDebug()) {
+            Log.e("InvoiceScanner", "OpenCV initialization failed")
+        } else {
+            Log.d("InvoiceScanner", "OpenCV initialized successfully")
+        }
+    }
     
     // UI state
     var torchEnabled by remember { mutableStateOf(false) }
@@ -81,6 +95,14 @@ fun InvoiceScannerScreen(
     var documentDetected by remember { mutableStateOf(false) }
     var documentStableCount by remember { mutableStateOf(0) }
     var averageBrightness by remember { mutableStateOf(0f) }
+    
+    // Document detection state
+    var documentCorners by remember { mutableStateOf<DocumentDetector.DocumentCorners?>(null) }
+    var detectionConfidence by remember { mutableStateOf(0f) }
+    
+    // Text region detection state
+    var textRegions by remember { mutableStateOf<List<Rect>>(emptyList()) }
+    
     // Prevent overlapping OCR tasks
     var ocrInFlight by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -163,11 +185,12 @@ fun InvoiceScannerScreen(
                     override fun onError(exception: ImageCaptureException) {
                         Log.e("InvoiceScanner", "Image capture failed", exception)
                         
-                        // Turn off flash if it was auto-enabled
-                        if (autoFlashEnabled) {
+                        // Always turn off flash after capture attempt (success or error)
+                        if (torchEnabled) {
+                            Log.d("InvoiceScanner", "Turning off flash after failed capture")
                             setTorch(false)
-                            autoFlashEnabled = false
                         }
+                        autoFlashEnabled = false
                         
                         processingImage = false
                         captureInProgress = false
@@ -179,32 +202,65 @@ fun InvoiceScannerScreen(
                         Log.d("InvoiceScanner", "Image captured successfully: ${output.savedUri}")
                         liveStatus = "Greini mynd..."
                         
-                        // Turn off flash if it was auto-enabled
-                        if (autoFlashEnabled) {
-                            Log.d("InvoiceScanner", "Turning off auto-enabled flash after capture")
+                        // Always turn off flash after successful capture
+                        if (torchEnabled) {
+                            Log.d("InvoiceScanner", "Turning off flash after successful capture")
                             setTorch(false)
-                            autoFlashEnabled = false
                         }
+                        autoFlashEnabled = false
                         
                         // Process the captured image with OCR
                         scope.launch {
                             try {
                                 val imageUri = output.savedUri ?: android.net.Uri.fromFile(java.io.File(context.cacheDir, "captured_invoice_${System.currentTimeMillis()}.jpg"))
-                                val inputImage = InputImage.fromFilePath(context, imageUri)
+                                
+                                // Load image as bitmap
+                                val originalBitmap = BitmapFactory.decodeStream(
+                                    context.contentResolver.openInputStream(imageUri)
+                                )
+                                
+                                // Apply preprocessing
+                                var processedBitmap = originalBitmap
+                                
+                                // 1. Apply perspective correction if document edges were detected
+                                documentCorners?.let { corners ->
+                                    if (corners.confidence > 0.6f) {
+                                        Log.d("InvoiceScanner", "Applying perspective correction with confidence: ${corners.confidence}")
+                                        val corrected = documentDetector.applyPerspectiveCorrection(processedBitmap, corners)
+                                        if (corrected != null) {
+                                            processedBitmap = corrected
+                                            liveStatus = "Leiðrétti sjónarhorn..."
+                                        }
+                                    }
+                                }
+                                
+                                // 2. Normalize contrast and brightness
+                                Log.d("InvoiceScanner", "Normalizing image contrast and brightness")
+                                processedBitmap = documentDetector.normalizeImage(processedBitmap)
+                                liveStatus = "Betrumbæti mynd..."
+                                
+                                // Save processed bitmap to new file
+                                val processedFile = java.io.File(context.cacheDir, "processed_invoice_${System.currentTimeMillis()}.jpg")
+                                val outputStream = processedFile.outputStream()
+                                processedBitmap.compress(Bitmap.CompressFormat.JPEG, 95, outputStream)
+                                outputStream.close()
+                                
+                                val processedUri = android.net.Uri.fromFile(processedFile)
+                                val inputImage = InputImage.fromFilePath(context, processedUri)
                                 
                                 recognizer.process(inputImage)
                                     .addOnSuccessListener { visionText ->
                                         val ocrText = visionText.text
-                                        Log.d("InvoiceScanner", "OCR completed on captured image. Text length: ${ocrText.length}")
-                                        Log.d("InvoiceScanner", "Captured image OCR text: ${ocrText.take(300)}")
+                                        Log.d("InvoiceScanner", "OCR completed on processed image. Text length: ${ocrText.length}")
+                                        Log.d("InvoiceScanner", "Processed image OCR text: ${ocrText.take(300)}")
                                         
-                                        // Store the captured image URI
-                                        lastCapturedUri = imageUri
+                                        // Store the processed image URI
+                                        lastCapturedUri = processedUri
                                         
-                                        // Return the result with both text and image URI
+                                        // Return the result with both text and processed image URI
                                         processingImage = false
                                         captureInProgress = false
-                                        onResult(ocrText, imageUri)
+                                        onResult(ocrText, processedUri)
                                     }
                                     .addOnFailureListener { e ->
                                         Log.e("InvoiceScanner", "OCR failed on captured image", e)
@@ -424,7 +480,23 @@ fun InvoiceScannerScreen(
                                         setTorch(true)
                                     }
                                     
+                                    // Document edge detection (every 1000ms to save CPU)
                                     val now = System.currentTimeMillis()
+                                    if (now % 1000 < 500) {
+                                        try {
+                                            // Convert ImageProxy to Bitmap for document detection
+                                            val bitmap = imageProxy.toBitmap()
+                                            val corners = documentDetector.detectDocument(bitmap)
+                                            documentCorners = corners
+                                            detectionConfidence = corners?.confidence ?: 0f
+                                            
+                                            if (corners != null && corners.confidence > 0.6f) {
+                                                Log.d("InvoiceScanner", "Document edges detected with confidence: ${corners.confidence}")
+                                            }
+                                        } catch (e: Exception) {
+                                            Log.e("InvoiceScanner", "Document detection error: ${e.message}")
+                                        }
+                                    }
                                     if (!ocrInFlight && (now - lastAnalyzeTs > 500)) {
                                         lastAnalyzeTs = now
                                         ocrInFlight = true
@@ -446,6 +518,14 @@ fun InvoiceScannerScreen(
                                                 Log.d("InvoiceScanner", "OCR Success callback triggered!")
                                                 val t = visionText.text
                                                 lastPreviewText = t
+                                                
+                                                // Extract text regions for visual overlay
+                                                val regions = mutableListOf<Rect>()
+                                                for (block in visionText.textBlocks) {
+                                                    block.boundingBox?.let { regions.add(it) }
+                                                }
+                                                textRegions = regions
+                                                Log.d("InvoiceScanner", "Detected ${regions.size} text regions")
 
                                                 // Detailed logging for debugging
                                                 Log.d("InvoiceScanner", "=== OCR Analysis ===")
@@ -499,8 +579,11 @@ fun InvoiceScannerScreen(
                                                     liveStatus = when {
                                                         documentDetected -> "📄 Skjal greint! Tek mynd..."
                                                         documentStableCount > 0 -> "📄 Greini skjal... (${documentStableCount}/${STABLE_THRESHOLD})"
+                                                        detectionConfidence > 0.6f -> "🔍 Fann skjalamörk (${(detectionConfidence * 100).toInt()}%)"
+                                                        textRegions.size > 5 -> "📝 Les ${textRegions.size} textasvæði..."
                                                         detectedVendor.isNotEmpty() -> "🏪 ${detectedVendor}"
                                                         detectedAmount.isNotEmpty() -> "💰 ${detectedAmount}"
+                                                        averageBrightness < 60 -> "💡 Kveiki á ljósi..."
                                                         else -> "📝 Les texta..."
                                                     }
 
@@ -551,11 +634,81 @@ fun InvoiceScannerScreen(
                 }
             )
             
-            // Crop overlay - disabled for now
-            // if (showCropOverlay && !processingImage && !captureInProgress && cropBox != null && previewSize.width > 0) {
-            //     CropOverlay(...)
-            // }
+            // Document edge detection overlay
+            if (documentCorners != null && detectionConfidence > 0.6f) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val corners = documentCorners!!
+                    val scaleX = size.width / previewSize.width.toFloat()
+                    val scaleY = size.height / previewSize.height.toFloat()
+                    
+                    // Draw document boundary
+                    val path = androidx.compose.ui.graphics.Path()
+                    path.moveTo(
+                        (corners.topLeft.x * scaleX).toFloat(),
+                        (corners.topLeft.y * scaleY).toFloat()
+                    )
+                    path.lineTo(
+                        (corners.topRight.x * scaleX).toFloat(),
+                        (corners.topRight.y * scaleY).toFloat()
+                    )
+                    path.lineTo(
+                        (corners.bottomRight.x * scaleX).toFloat(),
+                        (corners.bottomRight.y * scaleY).toFloat()
+                    )
+                    path.lineTo(
+                        (corners.bottomLeft.x * scaleX).toFloat(),
+                        (corners.bottomLeft.y * scaleY).toFloat()
+                    )
+                    path.close()
+                    
+                    // Green outline for detected document
+                    drawPath(
+                        path = path,
+                        color = Color.Green,
+                        style = Stroke(width = 4.dp.toPx())
+                    )
+                    
+                    // Semi-transparent green fill
+                    drawPath(
+                        path = path,
+                        color = Color.Green.copy(alpha = 0.2f)
+                    )
+                }
+            }
             
+            // Text region detection overlay
+            if (textRegions.isNotEmpty() && previewSize.width > 0) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val scaleX = size.width / previewSize.width.toFloat()
+                    val scaleY = size.height / previewSize.height.toFloat()
+                    
+                    textRegions.forEach { rect ->
+                        drawRect(
+                            color = Color.Cyan.copy(alpha = 0.3f),
+                            topLeft = Offset(
+                                rect.left.toFloat() * scaleX,
+                                rect.top.toFloat() * scaleY
+                            ),
+                            size = androidx.compose.ui.geometry.Size(
+                                rect.width().toFloat() * scaleX,
+                                rect.height().toFloat() * scaleY
+                            )
+                        )
+                        drawRect(
+                            color = Color.Cyan,
+                            topLeft = Offset(
+                                rect.left.toFloat() * scaleX,
+                                rect.top.toFloat() * scaleY
+                            ),
+                            size = androidx.compose.ui.geometry.Size(
+                                rect.width().toFloat() * scaleX,
+                                rect.height().toFloat() * scaleY
+                            ),
+                            style = Stroke(width = 2.dp.toPx())
+                        )
+                    }
+                }
+            }
             
             // Top-right: Flash/Torch button only  
             FilledIconButton(
@@ -598,6 +751,14 @@ fun InvoiceScannerScreen(
                             object : ImageCapture.OnImageSavedCallback {
                                 override fun onError(exception: ImageCaptureException) {
                                     Log.e("InvoiceScanner", "=== IMAGE CAPTURE ERROR ===", exception)
+                                    
+                                    // Always turn off flash after capture attempt
+                                    if (torchEnabled) {
+                                        Log.d("InvoiceScanner", "Turning off flash after failed capture")
+                                        setTorch(false)
+                                    }
+                                    autoFlashEnabled = false
+                                    
                                     processingImage = false
                                     captureInProgress = false
                                     liveStatus = "Villa við myndatöku"
@@ -607,6 +768,14 @@ fun InvoiceScannerScreen(
                                     Log.d("InvoiceScanner", "=== IMAGE SAVED SUCCESSFULLY ===")
                                     Log.d("InvoiceScanner", "Saved URI: ${output.savedUri}")
                                     liveStatus = "Vista mynd..."
+                                    
+                                    // Always turn off flash after successful capture
+                                    if (torchEnabled) {
+                                        Log.d("InvoiceScanner", "Turning off flash after successful capture")
+                                        setTorch(false)
+                                    }
+                                    autoFlashEnabled = false
+                                    
                                     // Strax eftir að mynd er vistuð, skila niðurstöðu og fela skannara.
                                     val imageUri = output.savedUri ?: android.net.Uri.fromFile(
                                         java.io.File(context.cacheDir, "manual_capture_${System.currentTimeMillis()}.jpg")
@@ -734,4 +903,14 @@ fun CropOverlay(
             }
         }
     }
+}
+
+/**
+ * Extension function to convert ImageProxy to Bitmap
+ */
+private fun ImageProxy.toBitmap(): Bitmap {
+    val buffer = planes[0].buffer
+    val bytes = ByteArray(buffer.remaining())
+    buffer.get(bytes)
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
 }

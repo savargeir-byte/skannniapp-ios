@@ -348,10 +348,23 @@ private fun CaptureMode(
                     object: ImageCapture.OnImageSavedCallback {
                         override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
                             val uri = outputFileResults.savedUri ?: Uri.parse("")
+                            
+                            // Always turn off flash after successful capture
+                            if (torchEnabled) {
+                                Log.d("BatchScanner", "Turning off flash after successful capture")
+                                onTorchToggle(false)
+                            }
+                            
                             onCaptureReceipt(uri, 0.8f, true)
                         }
                         override fun onError(exception: ImageCaptureException) {
                             Log.e("BatchScanner", "Capture error", exception)
+                            
+                            // Always turn off flash after capture error
+                            if (torchEnabled) {
+                                Log.d("BatchScanner", "Turning off flash after failed capture")
+                                onTorchToggle(false)
+                            }
                         }
                     }
                 )

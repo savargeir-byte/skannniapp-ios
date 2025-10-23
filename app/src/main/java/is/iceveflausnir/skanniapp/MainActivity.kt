@@ -48,6 +48,7 @@ import `is`.iceveflausnir.skanniapp.ocr.AiOcrProcessor
 class MainActivity : ComponentActivity() {
     val invoiceStore by lazy { InvoiceStore(this) }
     val firebaseData by lazy { FirebaseDataService() }
+    val invoiceRepository by lazy { `is`.iceveflausnir.skanniapp.repository.InvoiceRepository(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,6 +61,11 @@ class MainActivity : ComponentActivity() {
         try {
             val learningService = FirebaseLearningService(this, UserFeedbackManager())
             IcelandicInvoiceParser.initializeLearningService(learningService)
+        } catch (_: Exception) {}
+        
+        // Initialize background sync for offline mode
+        try {
+            `is`.iceveflausnir.skanniapp.workers.SyncWorker.schedulePeriodicSync(this)
         } catch (_: Exception) {}
     }
 }
@@ -191,6 +197,40 @@ fun AppRoot() {
                                     android.util.Log.d("Main", "✅ Selected ML OCR source='$bestSource' with len=${'$'}{bestText.length}")
                                     var parsed = IcelandicInvoiceParser.parseInvoiceText(bestText)
                                     val date = normalizeDate(parsed.date)
+                                    
+                                    // Get current user for offline storage
+                                    val currentUser = FirebaseAuth.getInstance().currentUser
+                                    val userId = currentUser?.uid ?: "anonymous"
+                                    
+                                    // Create LocalInvoice for offline-first storage
+                                    val invoiceId = java.util.UUID.randomUUID().toString()
+                                    val localInvoice = `is`.iceveflausnir.skanniapp.database.entities.LocalInvoice(
+                                        id = invoiceId,
+                                        vendorName = parsed.vendor,
+                                        date = java.util.Date(System.currentTimeMillis()),
+                                        amount = parsed.amount,
+                                        vat = parsed.vat,
+                                        totalAmount = parsed.amount + parsed.vat,
+                                        invoiceNumber = parsed.invoiceNumber,
+                                        category = null,
+                                        notes = null,
+                                        imageUri = imageUri?.toString() ?: "",
+                                        imageLocalPath = imageUri?.path,
+                                        synced = false,
+                                        userId = userId
+                                    )
+                                    
+                                    // Save with offline-first repository
+                                    scope.launch {
+                                        val result = activity.invoiceRepository.saveInvoice(localInvoice)
+                                        if (result.isSuccess) {
+                                            android.util.Log.d("Main", "✅ Invoice saved offline-first: $invoiceId")
+                                        } else {
+                                            android.util.Log.e("Main", "❌ Failed to save invoice: ${result.exceptionOrNull()?.message}")
+                                        }
+                                    }
+                                    
+                                    // Also save to old InvoiceStore for backward compatibility (will phase out)
                                     var invoice = InvoiceRecord(
                                         id = System.currentTimeMillis(),
                                         date = date,

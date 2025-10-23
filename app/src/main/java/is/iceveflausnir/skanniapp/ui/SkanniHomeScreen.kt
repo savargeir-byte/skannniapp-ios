@@ -148,6 +148,16 @@ fun SkanniHomeScreen(
             }
         }
 
+        // Sync status indicator (shows pending offline invoices)
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val repository = remember { `is`.iceveflausnir.skanniapp.repository.InvoiceRepository(context) }
+        `is`.iceveflausnir.skanniapp.ui.components.SyncStatusIndicator(
+            repository = repository,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = if (isBackgroundProcessing) 48.dp else 12.dp)
+        )
+
         // Settings menu button in top-right corner
         Box(
             modifier = Modifier

@@ -1,7 +1,7 @@
 apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.android'
 apply plugin: 'com.google.gms.google-services'
-// Removed kotlin-kapt as we're using Firebase instead of Room
+apply plugin: 'kotlin-kapt' // Re-enabled for Room Database
 
 // Optional OpenAI configuration (safe defaults). Provide via:
 // 1) Gradle properties (-P OPENAI_API_KEY=...) OR
@@ -170,10 +170,16 @@ dependencies {
     // Optional: Chinese script as fallback for multi-language support
     // implementation 'com.google.mlkit:text-recognition-chinese:16.0.0'
     
-    // Removed Room Database - using Firebase Firestore instead
-    // implementation 'androidx.room:room-runtime:2.6.1'
-    // implementation 'androidx.room:room-ktx:2.6.1'
-    // kapt 'androidx.room:room-compiler:2.6.1'
+    // OpenCV for Android - advanced image processing (edge detection, perspective correction)
+    implementation 'com.quickbirdstudios:opencv:4.5.3.0'
+    
+    // Room Database for offline storage
+    implementation 'androidx.room:room-runtime:2.6.0'
+    implementation 'androidx.room:room-ktx:2.6.0'
+    kapt 'androidx.room:room-compiler:2.6.0'
+    
+    // WorkManager for background sync
+    implementation 'androidx.work:work-runtime-ktx:2.9.0'
     
     // Coroutines for async operations
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
@@ -208,8 +214,7 @@ dependencies {
     implementation 'com.sun.mail:android-activation:1.6.7'
     
     testImplementation 'junit:junit:4.13.2'
-    // Removed Room testing as we're not using Room
-    // testImplementation 'androidx.room:room-testing:2.6.1'
+    testImplementation 'androidx.room:room-testing:2.6.0'
     testImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3'
     androidTestImplementation 'androidx.test.ext:junit:1.1.5'
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.5.1'

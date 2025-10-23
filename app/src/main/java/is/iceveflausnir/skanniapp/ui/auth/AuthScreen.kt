@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -16,6 +17,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.auth.api.signin.GoogleSignIn
@@ -24,8 +29,7 @@ import `is`.iceveflausnir.skanniapp.firebase.FirebaseAuthService
 import kotlinx.coroutines.launch
 
 /**
- * Authentication screen with Google Sign-In only
- * Clean, simple interface focused on Google authentication
+ * Authentication screen with Email/Password and Google Sign-In
  */
 @Composable
 fun AuthScreen(
@@ -34,6 +38,13 @@ fun AuthScreen(
 ) {
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isSignUpMode by remember { mutableStateOf(false) }
+    var showForgotPassword by remember { mutableStateOf(false) }
+    
+    // Email/Password fields
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
     
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -43,6 +54,50 @@ fun AuthScreen(
         authService.getCurrentUser()?.let {
             onAuthSuccess()
         }
+    }
+    
+    // Forgot password dialog
+    if (showForgotPassword) {
+        var resetEmail by remember { mutableStateOf(email) }
+        
+        AlertDialog(
+            onDismissRequest = { showForgotPassword = false },
+            title = { Text("Endurstilla lykilorð") },
+            text = {
+                OutlinedTextField(
+                    value = resetEmail,
+                    onValueChange = { resetEmail = it },
+                    label = { Text("Netfang") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (resetEmail.isNotEmpty()) {
+                            scope.launch {
+                                val result = authService.sendPasswordResetEmail(resetEmail)
+                                if (result.isSuccess) {
+                                    errorMessage = "Endurstillingarpóstur sendur á $resetEmail"
+                                } else {
+                                    errorMessage = "Villa við að senda póst: ${result.exceptionOrNull()?.message}"
+                                }
+                                showForgotPassword = false
+                            }
+                        }
+                    }
+                ) {
+                    Text("Senda")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showForgotPassword = false }) {
+                    Text("Hætta við")
+                }
+            }
+        )
     }
     
     // Google Sign-In launcher
@@ -122,6 +177,168 @@ fun AuthScreen(
             
             Spacer(modifier = Modifier.height(48.dp))
             
+            // Email/Password Fields
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = Color.White.copy(alpha = 0.95f)
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp)
+                ) {
+                    Text(
+                        text = if (isSignUpMode) "Stofna reikning" else "Skrá inn",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    
+                    Spacer(modifier = Modifier.height(16.dp))
+                    
+                    // Email field
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = { email = it },
+                        label = { Text("Netfang") },
+                        leadingIcon = {
+                            Icon(Icons.Default.Email, contentDescription = "Email")
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Email,
+                            imeAction = ImeAction.Next
+                        ),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !isLoading
+                    )
+                    
+                    Spacer(modifier = Modifier.height(8.dp))
+                    
+                    // Password field
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("Lykilorð") },
+                        leadingIcon = {
+                            Icon(Icons.Default.Lock, contentDescription = "Password")
+                        },
+                        trailingIcon = {
+                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                Icon(
+                                    imageVector = if (passwordVisible) Icons.Default.Refresh else Icons.Default.Lock,
+                                    contentDescription = if (passwordVisible) "Hide password" else "Show password"
+                                )
+                            }
+                        },
+                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done
+                        ),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !isLoading
+                    )
+                    
+                    if (!isSignUpMode) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        TextButton(
+                            onClick = { showForgotPassword = true },
+                            enabled = !isLoading
+                        ) {
+                            Text("Gleymt lykilorð?")
+                        }
+                    }
+                    
+                    Spacer(modifier = Modifier.height(16.dp))
+                    
+                    // Email/Password Sign In/Up Button
+                    Button(
+                        onClick = {
+                            errorMessage = null
+                            if (email.isEmpty() || password.isEmpty()) {
+                                errorMessage = "Vinsamlegast fylltu út öll svæði"
+                                return@Button
+                            }
+                            
+                            isLoading = true
+                            scope.launch {
+                                val result = if (isSignUpMode) {
+                                    authService.createUserWithEmailAndPassword(email, password)
+                                } else {
+                                    authService.signInWithEmailAndPassword(email, password)
+                                }
+                                
+                                if (result.isSuccess) {
+                                    onAuthSuccess()
+                                } else {
+                                    val exception = result.exceptionOrNull()
+                                    errorMessage = when {
+                                        exception?.message?.contains("password") == true -> 
+                                            "Rangt lykilorð"
+                                        exception?.message?.contains("email") == true -> 
+                                            "Ógilt netfang"
+                                        exception?.message?.contains("user-not-found") == true ->
+                                            "Notandi ekki til"
+                                        exception?.message?.contains("email-already-in-use") == true ->
+                                            "Netfang er þegar í notkun"
+                                        exception?.message?.contains("weak-password") == true ->
+                                            "Lykilorð of veikt (6+ stafir)"
+                                        else -> "Villa: ${exception?.message}"
+                                    }
+                                }
+                                isLoading = false
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        enabled = !isLoading
+                    ) {
+                        if (isLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(24.dp),
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        } else {
+                            Text(if (isSignUpMode) "Stofna reikning" else "Skrá inn")
+                        }
+                    }
+                    
+                    Spacer(modifier = Modifier.height(8.dp))
+                    
+                    // Toggle between sign in/up
+                    TextButton(
+                        onClick = { isSignUpMode = !isSignUpMode },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !isLoading
+                    ) {
+                        Text(
+                            if (isSignUpMode) "Ertu með reikning? Skrá inn"
+                            else "Engin reikningur? Stofna reikning"
+                        )
+                    }
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            // Divider with "eða"
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Divider(modifier = Modifier.weight(1f), color = Color.White.copy(alpha = 0.5f))
+                Text(
+                    text = "  eða  ",
+                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Divider(modifier = Modifier.weight(1f), color = Color.White.copy(alpha = 0.5f))
+            }
+            
+            Spacer(modifier = Modifier.height(16.dp))
+            
             // Google Sign-In Button
             Button(
                 onClick = {
@@ -168,85 +385,31 @@ fun AuthScreen(
                 }
             }
             
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
             
             // Error message
             errorMessage?.let { error ->
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer
+                        containerColor = if (error.contains("sendur")) 
+                            MaterialTheme.colorScheme.primaryContainer
+                        else 
+                            MaterialTheme.colorScheme.errorContainer
                     )
                 ) {
                     Text(
                         text = error,
                         modifier = Modifier.padding(16.dp),
-                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        color = if (error.contains("sendur"))
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        else
+                            MaterialTheme.colorScheme.onErrorContainer,
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
             }
-            
-            Spacer(modifier = Modifier.height(48.dp))
-            
-            // Benefits section
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.Start
-            ) {
-                Text(
-                    text = "Með Google innskráningu færðu:",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f),
-                    fontWeight = FontWeight.Medium
-                )
-                
-                Spacer(modifier = Modifier.height(12.dp))
-                
-                BenefitItem(
-                    icon = Icons.Default.Star,
-                    text = "Cloud backup af öllum reikningunum þínum"
-                )
-                BenefitItem(
-                    icon = Icons.Default.Refresh,
-                    text = "Samstilling milli allra tækjanna þinna"
-                )
-                BenefitItem(
-                    icon = Icons.Default.Lock,
-                    text = "Örugg geymsla með Google Security"
-                )
-                BenefitItem(
-                    icon = Icons.Default.Info,
-                    text = "Útgjaldagreining og tölfræði"
-                )
-            }
         }
-    }
-}
-
-@Composable
-private fun BenefitItem(
-    icon: ImageVector,
-    text: String
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
-        )
     }
 }
 

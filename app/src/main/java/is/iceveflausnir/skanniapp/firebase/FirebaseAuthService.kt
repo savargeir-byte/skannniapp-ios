@@ -80,6 +80,75 @@ class FirebaseAuthService(private val context: Context) {
     }
     
     /**
+     * Sign in with email and password
+     */
+    suspend fun signInWithEmailAndPassword(email: String, password: String): Result<FirebaseUser> {
+        return try {
+            _isLoading.value = true
+            Log.d("FirebaseAuth", "Starting email/password sign-in for: $email")
+            
+            val result = auth.signInWithEmailAndPassword(email, password).await()
+            val user = result.user
+            
+            if (user != null) {
+                Log.i("FirebaseAuth", "Email sign-in successful for user: ${user.email}")
+                Result.success(user)
+            } else {
+                val error = "Email sign-in failed: No user returned"
+                Log.e("FirebaseAuth", error)
+                Result.failure(Exception(error))
+            }
+        } catch (e: Exception) {
+            Log.e("FirebaseAuth", "Email sign-in failed", e)
+            Result.failure(e)
+        } finally {
+            _isLoading.value = false
+        }
+    }
+    
+    /**
+     * Create new user with email and password
+     */
+    suspend fun createUserWithEmailAndPassword(email: String, password: String): Result<FirebaseUser> {
+        return try {
+            _isLoading.value = true
+            Log.d("FirebaseAuth", "Creating new user with email: $email")
+            
+            val result = auth.createUserWithEmailAndPassword(email, password).await()
+            val user = result.user
+            
+            if (user != null) {
+                Log.i("FirebaseAuth", "User created successfully: ${user.email}")
+                Result.success(user)
+            } else {
+                val error = "User creation failed: No user returned"
+                Log.e("FirebaseAuth", error)
+                Result.failure(Exception(error))
+            }
+        } catch (e: Exception) {
+            Log.e("FirebaseAuth", "User creation failed", e)
+            Result.failure(e)
+        } finally {
+            _isLoading.value = false
+        }
+    }
+    
+    /**
+     * Send password reset email
+     */
+    suspend fun sendPasswordResetEmail(email: String): Result<Unit> {
+        return try {
+            Log.d("FirebaseAuth", "Sending password reset email to: $email")
+            auth.sendPasswordResetEmail(email).await()
+            Log.i("FirebaseAuth", "Password reset email sent successfully")
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e("FirebaseAuth", "Failed to send password reset email", e)
+            Result.failure(e)
+        }
+    }
+    
+    /**
      * Get the Google Sign-In client for launching sign-in intent
      */
     fun getGoogleSignInClient(): GoogleSignInClient {
