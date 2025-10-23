@@ -187,6 +187,21 @@ class FirebaseDataService {
             val invoicesCollection = getUserInvoicesCollection()
                 ?: return Result.failure(Exception("User not authenticated"))
             
+            // Upload image first if we have a local imagePath and no cloudImageUrl
+            var finalImageUrl = invoice.cloudImageUrl
+            if (finalImageUrl.isNullOrBlank() && !invoice.imagePath.isNullOrBlank()) {
+                Log.i(TAG, "Uploading local image to Firebase Storage...")
+                // uploadImage requires invoiceId, use existing or create temporary one
+                val invoiceIdForUpload = invoice.id
+                val uploadResult = uploadImage(invoice.imagePath, invoiceIdForUpload)
+                if (uploadResult.isSuccess) {
+                    finalImageUrl = uploadResult.getOrNull()
+                    Log.i(TAG, "Image uploaded successfully: $finalImageUrl")
+                } else {
+                    Log.w(TAG, "Failed to upload image, continuing without it: ${uploadResult.exceptionOrNull()?.message}")
+                }
+            }
+            
             // Convert InvoiceRecord to Firestore document format
             val invoiceData = mapOf(
                 "amount" to invoice.amount,
@@ -196,7 +211,7 @@ class FirebaseDataService {
                         .parse(invoice.date) ?: Date()
                 ),
                 "vendor" to invoice.vendor,
-                "imagePath" to (invoice.cloudImageUrl ?: invoice.imagePath),
+                "imagePath" to (finalImageUrl ?: ""),  // Use uploaded URL or empty string
                 "ocrText" to (invoice.ocrText ?: ""),
                 TIMESTAMPS_FIELD to mapOf(
                     "createdAt" to com.google.firebase.Timestamp.now(),
@@ -206,8 +221,16 @@ class FirebaseDataService {
                 "localId" to invoice.id,
                 "invoiceNumber" to invoice.invoiceNumber,
                 "vat" to invoice.vat,
+                "vat24" to invoice.vat24,
+                "vat11" to invoice.vat11,
                 "classificationConfidence" to invoice.classificationConfidence,
-                "isManuallyClassified" to invoice.isManuallyClassified
+                "isManuallyClassified" to invoice.isManuallyClassified,
+                
+                // Validation tracking fields
+                "validationStatus" to "auto",
+                "needsReview" to (invoice.classificationConfidence < 0.65),  // Auto-flag if low confidence
+                "validatedBy" to "",
+                "validationNotes" to ""
             )
             
             // Add document to Firestore
@@ -445,6 +468,8 @@ class FirebaseDataService {
                 localId = doc.getLong("localId"),
                 invoiceNumber = doc.getString("invoiceNumber"),
                 vat = doc.getDouble("vat") ?: 0.0,
+                vat24 = doc.getDouble("vat24") ?: 0.0,
+                vat11 = doc.getDouble("vat11") ?: 0.0,
                 classificationConfidence = doc.getDouble("classificationConfidence") ?: 0.0,
                 isManuallyClassified = doc.getBoolean("isManuallyClassified") ?: false
             )
@@ -487,6 +512,8 @@ data class FirebaseInvoice(
     val localId: Long? = null,
     val invoiceNumber: String? = null,
     val vat: Double = 0.0,
+    val vat24: Double = 0.0,
+    val vat11: Double = 0.0,
     val classificationConfidence: Double = 0.0,
     val isManuallyClassified: Boolean = false
 ) {
@@ -505,6 +532,8 @@ data class FirebaseInvoice(
             vendor = vendor,
             amount = amount,
             vat = vat,
+            vat24 = vat24,
+            vat11 = vat11,
             imagePath = imagePath,
             invoiceNumber = invoiceNumber,
             categoryId = category,

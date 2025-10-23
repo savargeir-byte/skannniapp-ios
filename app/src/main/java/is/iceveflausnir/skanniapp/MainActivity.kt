@@ -17,6 +17,7 @@ import android.net.Uri
 import java.time.LocalDate
 import java.time.YearMonth
 
+import `is`.iceveflausnir.skanniapp.BuildConfig
 import `is`.iceveflausnir.skanniapp.ui.theme.SkanniAppTheme
 import `is`.iceveflausnir.skanniapp.ui.SkanniHomeScreen
 import `is`.iceveflausnir.skanniapp.ui.OverviewScreen
@@ -123,54 +124,63 @@ fun AppRoot() {
                             showScanner = false
                             scope.launch {
                                 try {
-                                    // Collect multiple OCR candidates and pick the one that parses best
-                                    val candidates = mutableListOf<Pair<String,String>>()
+                                    // PHASE 1: Fast ML Kit OCR - process immediately for user
+                                    val mlCandidates = mutableListOf<Pair<String,String>>()
 
                                     // 1) Live preview text
                                     if (scannedText.isNotBlank()) {
-                                        candidates += "live" to scannedText
+                                        mlCandidates += "live" to scannedText
                                     }
 
                                     // 2) ML Kit on enhanced image (captured)
                                     if (imageUri != null) {
                                         val mlEnhanced = ocrFromUri(imageUri)
-                                        if (mlEnhanced.isNotBlank()) candidates += "ml_enhanced" to mlEnhanced
+                                        if (mlEnhanced.isNotBlank()) mlCandidates += "ml_enhanced" to mlEnhanced
                                     }
 
-                                    // 3) AI OCR on captured image (if configured)
-                                    if (imageUri != null) {
-                                        try {
-                                            activity.contentResolver.openInputStream(imageUri)?.use { input ->
-                                                val bmp = android.graphics.BitmapFactory.decodeStream(input)
-                                                if (bmp != null) {
-                                                    val aiText = aiOcr.processImage(bmp)
-                                                    if (aiText.isNotBlank()) candidates += "ai_vision" to aiText
-                                                }
-                                            }
-                                        } catch (_: Exception) { }
-                                    }
-
-                                    // 4) Raw full-image ML Kit (no enhancement)
+                                    // 3) Raw full-image ML Kit (no enhancement)
                                     if (imageUri != null) {
                                         val mlRaw = ocrFromUriRaw(imageUri)
-                                        if (mlRaw.isNotBlank()) candidates += "ml_raw" to mlRaw
+                                        if (mlRaw.isNotBlank()) mlCandidates += "ml_raw" to mlRaw
                                     }
 
                                     // If nothing produced text, keep possibly empty scannedText to proceed gracefully
-                                    if (candidates.isEmpty()) candidates += "empty" to scannedText
+                                    if (mlCandidates.isEmpty()) mlCandidates += "empty" to scannedText
+                                    
+                                    // PHASE 2: AI OCR in background for learning (don't block user)
+                                    val capturedImageUri = imageUri
+                                    
+                                    // Store AI job for async execution after we show ML results to user
+                                    // This will run AI OCR, then compare with bestText
+                                    var aiTextResult: String? = null
+                                    if (BuildConfig.OPENAI_API_KEY.isNotEmpty() && capturedImageUri != null) {
+                                        // Start AI OCR immediately in background (non-blocking)
+                                        launch {
+                                            try {
+                                                android.util.Log.d("Main", "🤖 Starting background AI OCR for learning...")
+                                                activity.contentResolver.openInputStream(capturedImageUri)?.use { input ->
+                                                    val bmp = android.graphics.BitmapFactory.decodeStream(input)
+                                                    if (bmp != null) {
+                                                        aiTextResult = aiOcr.processImage(bmp)
+                                                        android.util.Log.d("Main", "🤖 AI OCR completed: ${aiTextResult?.length ?: 0} chars")
+                                                    }
+                                                }
+                                            } catch (e: Exception) {
+                                                android.util.Log.e("Main", "🤖 Background AI OCR failed: ${e.message}")
+                                            }
+                                        }
+                                    }
 
-                                    // Evaluate candidates by parsing; prefer those with amount>0, then by confidence, then by length
-                                    var bestSource = candidates.first().first
-                                    var bestText = candidates.first().second
+                                    // Evaluate ML candidates by parsing (fast, user sees this immediately)
+                                    var bestSource = mlCandidates.first().first
+                                    var bestText = mlCandidates.first().second
                                     var bestScore = -1.0f
-                                    for ((src, txt) in candidates) {
+                                    for ((src, txt) in mlCandidates) {
                                         val p = IcelandicInvoiceParser.parseInvoiceText(txt)
                                         val hasAmount = (p.amount > 0)
                                         // Score: amount bonus + confidence + length factor (tiny weight)
-                                        // Boost AI candidate slightly to let AI lead early learning if it's reasonable
-                                        val aiBoost = if (src == "ai_vision") 0.2f else 0f
-                                        val score = (if (hasAmount) 1f else 0f) * 1.0f + p.confidence + (txt.length.coerceAtMost(4000) / 4000f) * 0.1f + aiBoost
-                                        android.util.Log.d("Main", "OCR candidate '$src': len=${'$'}{txt.length}, amount=${'$'}{p.amount}, vat=${'$'}{p.vat}, conf=${'$'}{p.confidence}, score=${'$'}score")
+                                        val score = (if (hasAmount) 1f else 0f) * 1.0f + p.confidence + (txt.length.coerceAtMost(4000) / 4000f) * 0.1f
+                                        android.util.Log.d("Main", "ML OCR candidate '$src': len=${'$'}{txt.length}, amount=${'$'}{p.amount}, vat=${'$'}{p.vat}, conf=${'$'}{p.confidence}, score=${'$'}score")
                                         if (score > bestScore) {
                                             bestScore = score
                                             bestSource = src
@@ -178,15 +188,8 @@ fun AppRoot() {
                                         }
                                     }
 
-                                    android.util.Log.d("Main", "Selected OCR source='$bestSource' with len=${'$'}{bestText.length} (candidates=${'$'}{candidates.size})")
-                                    // If AI and ML candidates both exist, let AI "teach" by reporting substitution patterns
-                                    val aiPair = candidates.find { it.first == "ai_vision" }?.second
-                                    val mlPair = candidates.find { it.first == "ml_enhanced" }?.second
-                                        ?: candidates.find { it.first == "ml_raw" }?.second
-                                    if (!aiPair.isNullOrBlank() && !mlPair.isNullOrBlank()) {
-                                        IcelandicInvoiceParser.reportAiTeaching(mlPair, aiPair)
-                                    }
-                                    val parsed = IcelandicInvoiceParser.parseInvoiceText(bestText)
+                                    android.util.Log.d("Main", "✅ Selected ML OCR source='$bestSource' with len=${'$'}{bestText.length}")
+                                    var parsed = IcelandicInvoiceParser.parseInvoiceText(bestText)
                                     val date = normalizeDate(parsed.date)
                                     var invoice = InvoiceRecord(
                                         id = System.currentTimeMillis(),
@@ -195,6 +198,8 @@ fun AppRoot() {
                                         vendor = parsed.vendor,
                                         amount = parsed.amount,
                                         vat = parsed.vat,
+                                        vat24 = parsed.vat24,
+                                        vat11 = parsed.vat11,
                                         imagePath = imageUri?.toString(),
                                         invoiceNumber = parsed.invoiceNumber,
                                         ocrText = bestText
@@ -205,6 +210,51 @@ fun AppRoot() {
                                     autoStartScan = true
                                     navScreen = "overview"
                                     Toast.makeText(activity, "Reikningur vistaður", Toast.LENGTH_SHORT).show()
+
+                                    // PHASE 3: Compare AI vs ML after AI completes (in background)
+                                    val mlTextForComparison = bestText // Capture ML text for AI comparison
+                                    if (BuildConfig.OPENAI_API_KEY.isNotEmpty()) {
+                                        launch {
+                                            // Wait for AI OCR to complete (it's running in parallel)
+                                            kotlinx.coroutines.delay(100) // Give AI a moment to start
+                                            var attempts = 0
+                                            while (aiTextResult == null && attempts < 600) { // Wait up to 60 seconds
+                                                kotlinx.coroutines.delay(100)
+                                                attempts++
+                                            }
+                                            
+                                            val aiText = aiTextResult
+                                            if (!aiText.isNullOrBlank()) {
+                                                try {
+                                                    android.util.Log.d("Main", "🤖 AI teaching ML: comparing ${mlTextForComparison.length} ML chars vs ${aiText.length} AI chars")
+                                                    IcelandicInvoiceParser.reportAiTeaching(mlTextForComparison, aiText)
+                                                    
+                                                    // Parse both and compare
+                                                    val mlParse = IcelandicInvoiceParser.parseInvoiceText(mlTextForComparison)
+                                                    val aiParse = IcelandicInvoiceParser.parseInvoiceText(aiText)
+                                                    
+                                                    android.util.Log.d("Main", "🤖 ML: amount=${mlParse.amount}, vat=${mlParse.vat}, conf=${mlParse.confidence}")
+                                                    android.util.Log.d("Main", "🤖 AI: amount=${aiParse.amount}, vat=${aiParse.vat}, conf=${aiParse.confidence}")
+                                                    
+                                                    // If AI significantly better (has amount when ML doesn't, or 20%+ better confidence)
+                                                    val aiSignificantlyBetter = (aiParse.amount > 0 && mlParse.amount <= 0) ||
+                                                        (aiParse.amount > 0 && aiParse.confidence > mlParse.confidence + 0.2f)
+                                                    
+                                                    if (aiSignificantlyBetter) {
+                                                        android.util.Log.w("Main", "🤖 AI significantly better! Updating invoice with AI parse.")
+                                                        // TODO: Update the saved invoice with AI data
+                                                        // This would require passing invoice ID and updating it
+                                                    } else {
+                                                        android.util.Log.d("Main", "🤖 ML OCR was good enough. Learning recorded for future.")
+                                                    }
+                                                } catch (e: Exception) {
+                                                    android.util.Log.e("Main", "🤖 AI comparison failed: ${e.message}")
+                                                }
+                                            } else {
+                                                android.util.Log.w("Main", "🤖 AI OCR did not complete or returned empty")
+                                            }
+                                        }
+                                    }
 
                                     // Try cloud sync (image then metadata)
                                     try {
@@ -252,6 +302,13 @@ fun AppRoot() {
                             if (file != null) CsvExporter.sendViaEmail(activity, file) else Toast.makeText(activity, "Engin gögn fyrir mánuð", Toast.LENGTH_SHORT).show()
                         },
                         onMenu = { navScreen = "settings" },
+                        onLogout = {
+                            scope.launch {
+                                authService.signOut()
+                                navScreen = "auth"
+                                Toast.makeText(activity, "Útskráður", Toast.LENGTH_SHORT).show()
+                            }
+                        },
                         autoStartScan = autoStartScan,
                         processingActive = false,
                         onExportCsv = {

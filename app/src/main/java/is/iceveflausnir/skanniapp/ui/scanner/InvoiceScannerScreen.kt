@@ -70,6 +70,7 @@ fun InvoiceScannerScreen(
     
     // UI state
     var torchEnabled by remember { mutableStateOf(false) }
+    var autoFlashEnabled by remember { mutableStateOf(false) }
     var processingImage by remember { mutableStateOf(false) }
     var captureInProgress by remember { mutableStateOf(false) }
     var analyzing by remember { mutableStateOf(true) }
@@ -79,6 +80,7 @@ fun InvoiceScannerScreen(
     var detectedAmount by remember { mutableStateOf("") }
     var documentDetected by remember { mutableStateOf(false) }
     var documentStableCount by remember { mutableStateOf(0) }
+    var averageBrightness by remember { mutableStateOf(0f) }
     // Prevent overlapping OCR tasks
     var ocrInFlight by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -160,6 +162,13 @@ fun InvoiceScannerScreen(
                 object : ImageCapture.OnImageSavedCallback {
                     override fun onError(exception: ImageCaptureException) {
                         Log.e("InvoiceScanner", "Image capture failed", exception)
+                        
+                        // Turn off flash if it was auto-enabled
+                        if (autoFlashEnabled) {
+                            setTorch(false)
+                            autoFlashEnabled = false
+                        }
+                        
                         processingImage = false
                         captureInProgress = false
                         analyzing = true
@@ -169,6 +178,13 @@ fun InvoiceScannerScreen(
                     override fun onImageSaved(output: ImageCapture.OutputFileResults) {
                         Log.d("InvoiceScanner", "Image captured successfully: ${output.savedUri}")
                         liveStatus = "Greini mynd..."
+                        
+                        // Turn off flash if it was auto-enabled
+                        if (autoFlashEnabled) {
+                            Log.d("InvoiceScanner", "Turning off auto-enabled flash after capture")
+                            setTorch(false)
+                            autoFlashEnabled = false
+                        }
                         
                         // Process the captured image with OCR
                         scope.launch {
@@ -385,6 +401,29 @@ fun InvoiceScannerScreen(
                             try {
                                 val mediaImage = imageProxy.image
                                 if (mediaImage != null && analyzing && cropBox != null) {
+                                    // Calculate brightness from Y plane (luminance)
+                                    val yBuffer = imageProxy.planes[0].buffer
+                                    val ySize = yBuffer.remaining()
+                                    val yBytes = ByteArray(ySize)
+                                    yBuffer.get(yBytes)
+                                    
+                                    // Sample every 100th pixel for performance
+                                    var brightnessSum = 0L
+                                    var sampleCount = 0
+                                    for (i in yBytes.indices step 100) {
+                                        brightnessSum += yBytes[i].toInt() and 0xFF
+                                        sampleCount++
+                                    }
+                                    averageBrightness = if (sampleCount > 0) brightnessSum.toFloat() / sampleCount else 0f
+                                    
+                                    // Auto-enable flash if too dark (brightness < 60/255)
+                                    // But don't disable if user manually enabled it
+                                    if (averageBrightness < 60 && !torchEnabled) {
+                                        Log.d("InvoiceScanner", "Low light detected (${averageBrightness.toInt()}), enabling flash")
+                                        autoFlashEnabled = true
+                                        setTorch(true)
+                                    }
+                                    
                                     val now = System.currentTimeMillis()
                                     if (!ocrInFlight && (now - lastAnalyzeTs > 500)) {
                                         lastAnalyzeTs = now

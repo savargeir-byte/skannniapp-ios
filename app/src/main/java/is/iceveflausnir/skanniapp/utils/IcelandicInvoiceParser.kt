@@ -92,7 +92,10 @@ object IcelandicInvoiceParser {
         Pattern.compile("heildarupphæð:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
         Pattern.compile("til\\s+greiðslu:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
         Pattern.compile("að\\s+greiða:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("greiðsla:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
+    Pattern.compile("greiðsla:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
+    Pattern.compile("greitt:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
+    Pattern.compile("kortagreiðsla:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
+    Pattern.compile("korta\\s*greiðsla:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
 
         // Total variants
         Pattern.compile("total:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
@@ -187,7 +190,9 @@ object IcelandicInvoiceParser {
         val invoiceNumber: String?,
         val date: String?,
         val items: List<String>,
-        val confidence: Float
+        val confidence: Float,
+        val vat24: Double = 0.0,  // VSK 24%
+        val vat11: Double = 0.0   // VSK 11%
     )
     
             fun parseInvoiceText(text: String): ParsedInvoice {
@@ -220,10 +225,10 @@ object IcelandicInvoiceParser {
         Log.d(TAG, "Amount found: $amount kr")
         if (amount > 0) confidence += 0.4f
         
-                // Find VAT
+                // Find VAT with breakdown
         Log.d(TAG, "Finding VAT...")
-        val vat = findVat(cleanedText, amount)
-        Log.d(TAG, "VAT found: $vat kr")
+        val (vat, vat24, vat11) = findVatBreakdown(cleanedText, amount)
+        Log.d(TAG, "VAT found: $vat kr (24%: $vat24 kr, 11%: $vat11 kr)")
         if (vat > 0) confidence += 0.1f
         
                 // Find invoice number
@@ -262,7 +267,9 @@ object IcelandicInvoiceParser {
             invoiceNumber = invoiceNumber,
             date = date,
             items = items,
-            confidence = confidence
+            confidence = confidence,
+            vat24 = vat24,
+            vat11 = vat11
         )
     }
 
@@ -371,7 +378,10 @@ object IcelandicInvoiceParser {
         
         // Use Firebase learning patterns for total keywords
         val totalKeywords = learningService?.getTotalAmountKeywords() ?: 
-            listOf("samtals", "alls", "total", "sum", "heildar", "til greiðslu")
+            listOf(
+                "samtals", "alls", "total", "sum", "heildar", "til greiðslu", "að greiða",
+                "greiðsla", "greitt", "kortagreiðsla", "kort", "debet", "kredit"
+            )
         
         Log.d(TAG, "🔍 Using ${totalKeywords.size} learned keywords: $totalKeywords")
         
@@ -604,23 +614,220 @@ object IcelandicInvoiceParser {
         }
     }
     
-        private fun findVat(text: String, totalAmount: Double): Double {
-        // 1) Prefer explicit VAT amount lines; sum if multiple rates are listed
-        var explicitVat = 0.0
-        for (pattern in vatPatterns) {
-            val matcher = pattern.matcher(text)
-            while (matcher.find()) {
-                // Some patterns have 1 group, some have 2 (when capturing optional % group)
-                val gCount = matcher.groupCount()
-                val vatStr = if (gCount >= 2 && matcher.group(2) != null) matcher.group(2) else matcher.group(1)
-                if (vatStr != null) {
-                    val parsed = parseIcelandicNumber(vatStr)
-                    if (parsed != null && parsed > 0) {
-                        explicitVat += parsed
-                    }
+    /**
+     * Find VAT breakdown by rate (24% and 11%)
+     * Returns Triple(totalVAT, vat24, vat11)
+     */
+    private fun findVatBreakdown(text: String, totalAmount: Double): Triple<Double, Double, Double> {
+        var vat24 = 0.0
+        var vat11 = 0.0
+        var hasSumVat = false
+        var totalVat = 0.0
+        
+        // First check if there's a "Sum VAT" or "Samtals VSK" line - if so, prefer that over summing
+        val sumVatPattern = Pattern.compile("sum\\s*vat\\s*:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE)
+        val sumVskPattern = Pattern.compile("samtals\\s*vsk\\s*:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE)
+        
+        sumVatPattern.matcher(text).let { m ->
+            if (m.find()) {
+                val sumStr = m.group(1)
+                val parsed = sumStr?.let { parseIcelandicNumber(it) }
+                if (parsed != null && parsed > 0) {
+                    Log.d(TAG, "Found 'Sum VAT': $parsed kr (using this instead of summing individual VAT lines)")
+                    hasSumVat = true
+                    totalVat = parsed
                 }
             }
         }
+        
+        sumVskPattern.matcher(text).let { m ->
+            if (m.find() && !hasSumVat) {
+                val sumStr = m.group(1)
+                val parsed = sumStr?.let { parseIcelandicNumber(it) }
+                if (parsed != null && parsed > 0) {
+                    Log.d(TAG, "Found 'Samtals VSK': $parsed kr (using this instead of summing individual VAT lines)")
+                    hasSumVat = true
+                    totalVat = parsed
+                }
+            }
+        }
+        
+        // If no sum VAT found, look for individual VAT rates and sum them
+        if (!hasSumVat) {
+            Log.d(TAG, "💰 No 'Sum VAT' found - looking for 24% and 11% VAT lines...")
+            
+            // Look specifically for 24% VAT
+            val vat24Patterns = listOf(
+                Pattern.compile("vsk\\s*24%:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
+                Pattern.compile("24%\\s*vsk:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
+                Pattern.compile("(?m)\\b24%\\s*:?\\s*([0-9., ]+)\\s*kr?", Pattern.CASE_INSENSITIVE)
+            )
+            
+            for (pattern in vat24Patterns) {
+                val matcher = pattern.matcher(text)
+                if (matcher.find()) {
+                    val matchStart = matcher.start()
+                    val lineStart = text.lastIndexOf('\n', matchStart).let { if (it == -1) 0 else it + 1 }
+                    val lineEnd = text.indexOf('\n', matchStart).let { if (it == -1) text.length else it }
+                    val fullLine = text.substring(lineStart, lineEnd).lowercase()
+                    
+                    if (fullLine.contains("sum vat") || fullLine.contains("sum vsk") || 
+                        fullLine.contains("samtals vsk") || fullLine.contains("samtals vat")) {
+                        continue
+                    }
+                    
+                    val vatStr = matcher.group(1)
+                    if (vatStr != null) {
+                        val parsed = parseIcelandicNumber(vatStr)
+                        if (parsed != null && parsed > 0) {
+                            Log.d(TAG, "  ✅ Found 24% VAT: $parsed kr from line: '$fullLine'")
+                            vat24 = parsed
+                            break
+                        }
+                    }
+                }
+            }
+            
+            // Look specifically for 11% VAT
+            val vat11Patterns = listOf(
+                Pattern.compile("vsk\\s*11%:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
+                Pattern.compile("11%\\s*vsk:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
+                Pattern.compile("(?m)\\b11%\\s*:?\\s*([0-9., ]+)\\s*kr?", Pattern.CASE_INSENSITIVE)
+            )
+            
+            for (pattern in vat11Patterns) {
+                val matcher = pattern.matcher(text)
+                if (matcher.find()) {
+                    val matchStart = matcher.start()
+                    val lineStart = text.lastIndexOf('\n', matchStart).let { if (it == -1) 0 else it + 1 }
+                    val lineEnd = text.indexOf('\n', matchStart).let { if (it == -1) text.length else it }
+                    val fullLine = text.substring(lineStart, lineEnd).lowercase()
+                    
+                    if (fullLine.contains("sum vat") || fullLine.contains("sum vsk") || 
+                        fullLine.contains("samtals vsk") || fullLine.contains("samtals vat")) {
+                        continue
+                    }
+                    
+                    val vatStr = matcher.group(1)
+                    if (vatStr != null) {
+                        val parsed = parseIcelandicNumber(vatStr)
+                        if (parsed != null && parsed > 0) {
+                            Log.d(TAG, "  ✅ Found 11% VAT: $parsed kr from line: '$fullLine'")
+                            vat11 = parsed
+                            break
+                        }
+                    }
+                }
+            }
+            
+            totalVat = vat24 + vat11
+            Log.d(TAG, "💰 VAT breakdown - 24%: $vat24 kr, 11%: $vat11 kr, Total: $totalVat kr")
+        }
+        
+        // If we found a sum VAT but no breakdown, try to infer breakdown if needed
+        if (hasSumVat && vat24 == 0.0 && vat11 == 0.0) {
+            // Can't break down without individual lines, so return only total
+            Log.d(TAG, "💰 Only total VAT available: $totalVat kr (no breakdown)")
+        }
+        
+        // If still no VAT found, try fallback methods
+        if (totalVat == 0.0) {
+            // Try subtotal method
+            if (totalAmount > 0) {
+                for (pattern in subtotalPatterns) {
+                    val m = pattern.matcher(text)
+                    if (m.find()) {
+                        val subStr = m.group(1)
+                        val sub = subStr?.let { parseIcelandicNumber(it) }
+                        if (sub != null && sub > 0 && totalAmount >= sub) {
+                            totalVat = kotlin.math.max(0.0, kotlin.math.round(totalAmount - sub))
+                            Log.d(TAG, "💰 VAT from subtotal: $totalVat kr")
+                            return Triple(totalVat, 0.0, 0.0)
+                        }
+                    }
+                }
+            }
+            
+            // Fallback: assume 24% VAT included in total
+            if (totalAmount > 0) {
+                totalVat = kotlin.math.round(totalAmount * 0.24 / 1.24)
+                vat24 = totalVat
+                Log.d(TAG, "💰 VAT fallback (24%): $totalVat kr")
+            }
+        }
+        
+        return Triple(kotlin.math.round(totalVat), kotlin.math.round(vat24), kotlin.math.round(vat11))
+    }
+    
+        private fun findVat(text: String, totalAmount: Double): Double {
+        // 1) Prefer explicit VAT amount lines; sum if multiple rates are listed
+        var explicitVat = 0.0
+        var hasSumVat = false
+        
+        // First check if there's a "Sum VAT" or "Samtals VSK" line - if so, prefer that over summing
+        val sumVatPattern = Pattern.compile("sum\\s*vat\\s*:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE)
+        val sumVskPattern = Pattern.compile("samtals\\s*vsk\\s*:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE)
+        
+        sumVatPattern.matcher(text).let { m ->
+            if (m.find()) {
+                val sumStr = m.group(1)
+                val parsed = sumStr?.let { parseIcelandicNumber(it) }
+                if (parsed != null && parsed > 0) {
+                    Log.d(TAG, "Found 'Sum VAT': $parsed kr (using this instead of summing individual VAT lines)")
+                    hasSumVat = true
+                    explicitVat = parsed
+                }
+            }
+        }
+        
+        sumVskPattern.matcher(text).let { m ->
+            if (m.find() && !hasSumVat) {
+                val sumStr = m.group(1)
+                val parsed = sumStr?.let { parseIcelandicNumber(it) }
+                if (parsed != null && parsed > 0) {
+                    Log.d(TAG, "Found 'Samtals VSK': $parsed kr (using this instead of summing individual VAT lines)")
+                    hasSumVat = true
+                    explicitVat = parsed
+                }
+            }
+        }
+        
+        // If no sum VAT found, sum individual VAT rates
+        if (!hasSumVat) {
+            Log.d(TAG, "💰 No 'Sum VAT' found - summing individual VAT lines...")
+            for ((patternIndex, pattern) in vatPatterns.withIndex()) {
+                val matcher = pattern.matcher(text)
+                while (matcher.find()) {
+                    // Check if this match is part of a "Sum VAT" line - if so, skip it
+                    val matchStart = matcher.start()
+                    val lineStart = text.lastIndexOf('\n', matchStart).let { if (it == -1) 0 else it + 1 }
+                    val lineEnd = text.indexOf('\n', matchStart).let { if (it == -1) text.length else it }
+                    val fullLine = text.substring(lineStart, lineEnd).lowercase()
+                    
+                    if (fullLine.contains("sum vat") || fullLine.contains("sum vsk") || 
+                        fullLine.contains("samtals vsk") || fullLine.contains("samtals vat")) {
+                        Log.d(TAG, "  ⚠️ Pattern $patternIndex: Skipping sum/total line: '$fullLine'")
+                        continue
+                    }
+                    
+                    // Some patterns have 1 group, some have 2 (when capturing optional % group)
+                    val gCount = matcher.groupCount()
+                    val vatStr = if (gCount >= 2 && matcher.group(2) != null) matcher.group(2) else matcher.group(1)
+                    if (vatStr != null) {
+                        val parsed = parseIcelandicNumber(vatStr)
+                        if (parsed != null && parsed > 0) {
+                            Log.d(TAG, "  ✅ Pattern $patternIndex: Adding VAT $parsed kr from line: '$fullLine'")
+                            Log.d(TAG, "     Raw match: '$vatStr' | Pattern: ${pattern.pattern()}")
+                            explicitVat += parsed
+                        } else {
+                            Log.d(TAG, "  ❌ Pattern $patternIndex: Failed to parse '$vatStr' from line: '$fullLine'")
+                        }
+                    }
+                }
+            }
+            Log.d(TAG, "💰 Total VAT summed: $explicitVat kr")
+        }
+        
         if (explicitVat > 0) return kotlin.math.round(explicitVat)
         // 2) If there is a line with subtotal (án VSK / Nettó), derive VAT = total - subtotal
         if (totalAmount > 0) {

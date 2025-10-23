@@ -54,6 +54,8 @@ fun OverviewScreen(
     }
     val totalAmount = monthNotes.sumOf { it.amount }
     val totalVat = monthNotes.sumOf { it.vat ?: 0.0 }
+    val totalVat24 = monthNotes.sumOf { it.vat24 ?: 0.0 }
+    val totalVat11 = monthNotes.sumOf { it.vat11 ?: 0.0 }
 
     val sheetState = rememberModalBottomSheetState()
     var showSheet by remember { mutableStateOf(false) }
@@ -223,27 +225,75 @@ fun OverviewScreen(
                     
                     Spacer(modifier = Modifier.height(16.dp))
                     
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
+                    // Statistics in grid layout
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        StatisticItem(
-                            title = "Fjöldi",
-                            value = "${monthNotes.size}",
-                            icon = Icons.Default.Receipt
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            StatisticItem(
+                                title = "Fjöldi",
+                                value = "${monthNotes.size}",
+                                icon = Icons.Default.Receipt
+                            )
+                            
+                            StatisticItem(
+                                title = "Heildartala",
+                                value = "${"%.0f".format(totalAmount)} kr",
+                                icon = Icons.Default.AttachMoney
+                            )
+                        }
                         
-                        StatisticItem(
-                            title = "Heildartala",
-                            value = "${"%.0f".format(totalAmount)} kr",
-                            icon = Icons.Default.AttachMoney
-                        )
+                        Spacer(modifier = Modifier.height(12.dp))
                         
-                        StatisticItem(
-                            title = "VSK",
-                            value = "${"%.0f".format(totalVat)} kr",
-                            icon = Icons.Default.Percent
-                        )
+                        // VSK breakdown
+                        if (totalVat24 > 0 || totalVat11 > 0) {
+                            // Show breakdown when we have categorized VAT
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                StatisticItem(
+                                    title = "VSK Alls",
+                                    value = "${"%.0f".format(totalVat)} kr",
+                                    icon = Icons.Default.Percent
+                                )
+                                if (totalVat24 > 0) {
+                                    StatisticItem(
+                                        title = "VSK 24%",
+                                        value = "${"%.0f".format(totalVat24)} kr",
+                                        icon = Icons.Default.Percent
+                                    )
+                                }
+                            }
+                            if (totalVat11 > 0) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    StatisticItem(
+                                        title = "VSK 11%",
+                                        value = "${"%.0f".format(totalVat11)} kr",
+                                        icon = Icons.Default.Percent
+                                    )
+                                }
+                            }
+                        } else {
+                            // Just show total VSK when no breakdown available
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                StatisticItem(
+                                    title = "VSK",
+                                    value = "${"%.0f".format(totalVat)} kr",
+                                    icon = Icons.Default.Percent
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -544,8 +594,22 @@ private fun ExpandedInvoiceDialog(
                 DetailRow("Dagsetning:", invoice.date)
                 // Amount
                 DetailRow("Upphæð:", "${"%.0f".format(invoice.amount)} kr")
-                // VAT
-                DetailRow("VSK:", "${"%.0f".format(invoice.vat)} kr")
+                
+                // VAT with breakdown if available
+                if (invoice.vat24 > 0 || invoice.vat11 > 0) {
+                    // Show breakdown
+                    DetailRow("VSK:", "${"%.0f".format(invoice.vat)} kr")
+                    if (invoice.vat24 > 0) {
+                        DetailRow("  • VSK 24%:", "${"%.0f".format(invoice.vat24)} kr")
+                    }
+                    if (invoice.vat11 > 0) {
+                        DetailRow("  • VSK 11%:", "${"%.0f".format(invoice.vat11)} kr")
+                    }
+                } else {
+                    // Show total only
+                    DetailRow("VSK:", "${"%.0f".format(invoice.vat)} kr")
+                }
+                
                 // Subtotal (derived)
                 val netAmount = kotlin.math.max(0.0, kotlin.math.round(invoice.amount - invoice.vat))
                 DetailRow("Án VSK:", "${"%.0f".format(netAmount)} kr")

@@ -7,6 +7,8 @@ data class InvoiceRecord(
     val vendor: String,
     val amount: Double,
     val vat: Double = 0.0,         // VAT amount (not percent)
+    val vat24: Double = 0.0,       // VSK 24% breakdown
+    val vat11: Double = 0.0,       // VSK 11% breakdown
     val imagePath: String? = null,   // absolute path in internal or cloud URL
     val invoiceNumber: String? = null,
     val categoryId: String? = null,  // Smart categorization (name)

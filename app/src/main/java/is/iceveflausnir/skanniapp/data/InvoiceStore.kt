@@ -76,6 +76,8 @@ class InvoiceStore(private val context: Context) {
         put("vendor", r.vendor)
         put("amount", r.amount)
         put("vat", r.vat)
+        put("vat24", r.vat24)
+        put("vat11", r.vat11)
         put("imagePath", r.imagePath)
         if (r.invoiceNumber != null) put("invoiceNumber", r.invoiceNumber)
         if (r.categoryId != null) put("categoryId", r.categoryId)
@@ -93,6 +95,8 @@ class InvoiceStore(private val context: Context) {
         vendor = o.getString("vendor"),
         amount = o.getDouble("amount"),
         vat = o.getDouble("vat"),
+        vat24 = o.optDouble("vat24", 0.0),
+        vat11 = o.optDouble("vat11", 0.0),
         imagePath = o.getString("imagePath"),
         // org.json's optString(name, fallback) requires a non-null fallback; use empty string and map to null
         invoiceNumber = o.optString("invoiceNumber", "").takeIf { it.isNotEmpty() },
