@@ -162,15 +162,24 @@ object IcelandicInvoiceParser {
     )
     
     private val invoiceNumberPatterns = listOf(
-        // Common Icelandic variants
-        Pattern.compile("reikningsnúmer:?\\s*([0-9A-Za-z-]+)", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("reikningsnr\\.?:?\\s*([0-9A-Za-z-]+)", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("reikningur\\s*nr\\.?:?\\s*([0-9A-Za-z-]+)", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("reikn\\.?\\s*nr\\.?:?\\s*([0-9A-Za-z-]+)", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("kvittun:?\\s*([0-9A-Za-z-]+)", Pattern.CASE_INSENSITIVE),
+        // Common Icelandic variants with improved pattern matching
+        // Allow for OCR errors: spaces, missing colons, etc.
+        Pattern.compile("reikningsnúmer[:\\s]*([0-9A-Za-z\\-/]+)", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("reiknings?\\s*n[úu]mer[:\\s]*([0-9A-Za-z\\-/]+)", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("reikningsnr\\.?[:\\s]*([0-9A-Za-z\\-/]+)", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("reikn\\.?\\s*nr\\.?[:\\s]*([0-9A-Za-z\\-/]+)", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("reikningur\\s+nr\\.?[:\\s]*([0-9A-Za-z\\-/]+)", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("kvittun[:\\s#]+([0-9A-Za-z\\-/]+)", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("kvittunar?\\s*n[úu]mer[:\\s]*([0-9A-Za-z\\-/]+)", Pattern.CASE_INSENSITIVE),
         // Generic fallbacks
-        Pattern.compile("invoice:?\\s*([0-9A-Za-z-]+)", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("nr\\.?:?\\s*([0-9A-Za-z-]+)", Pattern.CASE_INSENSITIVE)
+        Pattern.compile("invoice[:\\s#]+([0-9A-Za-z\\-/]+)", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("receipt[:\\s#]+([0-9A-Za-z\\-/]+)", Pattern.CASE_INSENSITIVE),
+        // Standalone "Nr:" patterns (be careful with these - low priority)
+        Pattern.compile("\\bnr[:\\.\\s]+([0-9A-Za-z\\-/]{4,})", Pattern.CASE_INSENSITIVE),
+        // Patterns for common receipt formats: "000123", "R-12345", "INV-001"
+        Pattern.compile("\\b([A-Z]{2,4}[\\-/]?[0-9]{4,})\\b", Pattern.CASE_INSENSITIVE),
+        // Pure numeric invoices (must be 5+ digits to avoid false positives)
+        Pattern.compile("(?:^|\\n)([0-9]{5,8})(?:\\s|$)", Pattern.CASE_INSENSITIVE)
     )
 
     // Subtotal (net, án VSK) patterns to help compute VAT correctly when present
@@ -853,16 +862,67 @@ object IcelandicInvoiceParser {
     }
     
     private fun findInvoiceNumber(text: String): String? {
+        // Try patterns in order of priority (most specific first)
         for (pattern in invoiceNumberPatterns) {
             val matcher = pattern.matcher(text)
             if (matcher.find()) {
-                val number = matcher.group(1)
-                if (number != null && number.length >= 3 && number.length <= 20) {
+                val number = matcher.group(1)?.trim()
+                
+                // Validate invoice number format
+                if (number != null && isValidInvoiceNumber(number)) {
+                    Log.d(TAG, "Found invoice number: '$number' using pattern: ${pattern.pattern()}")
                     return number
                 }
             }
         }
+        
+        // If no pattern matched, try to find any numeric sequence near invoice-related keywords
+        val fallbackPattern = Pattern.compile(
+            "(?:reikn|kvitt|invoice|receipt)[^0-9]{0,15}([0-9A-Za-z\\-/]{3,20})",
+            Pattern.CASE_INSENSITIVE
+        )
+        val fallbackMatcher = fallbackPattern.matcher(text)
+        if (fallbackMatcher.find()) {
+            val number = fallbackMatcher.group(1)?.trim()
+            if (number != null && isValidInvoiceNumber(number)) {
+                Log.d(TAG, "Found invoice number via fallback: '$number'")
+                return number
+            }
+        }
+        
         return null
+    }
+    
+    /**
+     * Validate if a string looks like a valid invoice number
+     * Rules:
+     * - Length between 3 and 25 characters
+     * - Contains at least one digit
+     * - Not just a date (avoid false positives)
+     * - Not a price (avoid matching amounts)
+     */
+    private fun isValidInvoiceNumber(number: String): Boolean {
+        // Length check (expanded from 20 to 25 for longer invoice numbers)
+        if (number.length < 3 || number.length > 25) return false
+        
+        // Must contain at least one digit
+        if (!number.any { it.isDigit() }) return false
+        
+        // Exclude dates (e.g., "24.10.2024", "24/10/24")
+        if (number.matches(Regex("\\d{1,2}[./\\-]\\d{1,2}[./\\-]\\d{2,4}"))) return false
+        
+        // Exclude prices (e.g., "1.234", "1,234.56")
+        if (number.matches(Regex("\\d+[,.]\\d+[,.]\\d+"))) return false
+        
+        // Exclude pure decimal numbers (likely prices)
+        if (number.matches(Regex("\\d+[,.]\\d{2}"))) return false
+        
+        // Exclude very common false positives
+        val cleaned = number.uppercase()
+        if (cleaned in listOf("24%", "11%", "VAT", "VSK", "KR")) return false
+        
+        // Valid invoice number
+        return true
     }
     
     private fun findDate(text: String): String? {
