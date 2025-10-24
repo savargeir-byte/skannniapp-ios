@@ -492,7 +492,8 @@ fun AppRoot() {
                         },
                         onAbout = { Toast.makeText(activity, "SkanniApp", Toast.LENGTH_SHORT).show() },
                         onThemeChanged = { /* Hook up SettingsManager later */ },
-                        onLanguageChanged = { _ -> /* Recreate later */ }
+                        onLanguageChanged = { _ -> /* Recreate later */ },
+                        onSignOut = { navScreen = "auth" }
                     )
                 }
                 navScreen == "form" -> {

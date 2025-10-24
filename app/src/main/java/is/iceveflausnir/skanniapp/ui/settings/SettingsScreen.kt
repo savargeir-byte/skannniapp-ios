@@ -2,17 +2,21 @@ package `is`.iceveflausnir.skanniapp.ui.settings
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import `is`.iceveflausnir.skanniapp.utils.SettingsManager
 import android.widget.Toast
+import coil.compose.AsyncImage
+import com.google.firebase.auth.FirebaseAuth
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -26,10 +30,13 @@ fun SettingsScreen(
     onClearCache: () -> Unit = {},
     onAbout: () -> Unit = {},
     onThemeChanged: (String) -> Unit = {},
-    onLanguageChanged: (String) -> Unit = {}
+    onLanguageChanged: (String) -> Unit = {},
+    onSignOut: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val currentUser = FirebaseAuth.getInstance().currentUser
     var showSyncDialog by remember { mutableStateOf(false) }
+    var showSignOutDialog by remember { mutableStateOf(false) }
     var isAutoSyncEnabled by remember { mutableStateOf(true) }
     var isSyncIndicatorVisible by remember { mutableStateOf(true) }
     var selectedLanguage by remember { mutableStateOf(if (SettingsManager.getLanguage(context) == "en") "English" else "Íslenska") }
@@ -62,6 +69,81 @@ fun SettingsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // User Profile Section
+            item {
+                if (currentUser != null) {
+                    SettingsSection(title = "Notandi") {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                // Profile picture or default icon
+                                if (currentUser.photoUrl != null) {
+                                    AsyncImage(
+                                        model = currentUser.photoUrl,
+                                        contentDescription = "Notandamynd",
+                                        modifier = Modifier
+                                            .size(64.dp)
+                                            .clip(CircleShape)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.AccountCircle,
+                                        contentDescription = "Notandi",
+                                        modifier = Modifier.size(64.dp),
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                                
+                                Spacer(modifier = Modifier.width(16.dp))
+                                
+                                Column(
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = currentUser.displayName ?: "Notandi",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    Text(
+                                        text = currentUser.email ?: "",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                    )
+                                }
+                                
+                                IconButton(
+                                    onClick = { showSignOutDialog = true }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Logout,
+                                        contentDescription = "Skrá út",
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    SettingsSection(title = "Notandi") {
+                        SettingsItem(
+                            icon = Icons.Default.AccountCircle,
+                            title = "Ekki innskráður",
+                            subtitle = "Smelltu til að skrá þig inn"
+                        )
+                    }
+                }
+            }
+            
             // Cloud & Sync Section
             item {
                 SettingsSection(title = "Cloud & Samstilling") {
@@ -226,6 +308,44 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showSyncDialog = false }) {
+                    Text("Hætta við")
+                }
+            }
+        )
+    }
+
+    // Sign Out Dialog
+    if (showSignOutDialog) {
+        AlertDialog(
+            onDismissRequest = { showSignOutDialog = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Default.Logout,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error
+                )
+            },
+            title = { Text("Skrá út") },
+            text = { 
+                Text("Ertu viss um að þú viljir skrá þig út? Gögn sem ekki hafa verið samstillt við cloud gætu tapast.") 
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        FirebaseAuth.getInstance().signOut()
+                        onSignOut()
+                        showSignOutDialog = false
+                        Toast.makeText(context, "Útskráður", Toast.LENGTH_SHORT).show()
+                    },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text("Skrá út")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutDialog = false }) {
                     Text("Hætta við")
                 }
             }
