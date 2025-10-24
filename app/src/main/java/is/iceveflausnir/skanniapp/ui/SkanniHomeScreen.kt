@@ -481,7 +481,7 @@ fun SkanniHomeScreen(
                         modifier = Modifier.padding(20.dp)
                     ) {
                         Text(
-                            "📤 Flytja út gögn",
+                            "� Yfirlit reikninga",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF2E7D32),
@@ -489,7 +489,7 @@ fun SkanniHomeScreen(
                         )
                         
                         OutlinedButton(
-                            onClick = onSendExcel,
+                            onClick = onOverview,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(52.dp),
@@ -499,13 +499,13 @@ fun SkanniHomeScreen(
                             shape = RoundedCornerShape(16.dp)
                         ) {
                             Icon(
-                                Icons.Default.FileUpload,
+                                Icons.Default.Assessment,
                                 contentDescription = null,
                                 modifier = Modifier.size(22.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                "Senda Excel skrá", 
+                                "Sjá yfirlit", 
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Medium
                             )

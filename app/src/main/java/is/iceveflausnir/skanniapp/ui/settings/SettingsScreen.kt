@@ -29,6 +29,7 @@ fun SettingsScreen(
     onImportSettings: () -> Unit = {},
     onClearCache: () -> Unit = {},
     onAbout: () -> Unit = {},
+    onHelp: () -> Unit = {},
     onThemeChanged: (String) -> Unit = {},
     onLanguageChanged: (String) -> Unit = {},
     onSignOut: () -> Unit = {}
@@ -283,7 +284,7 @@ fun SettingsScreen(
                         icon = Icons.Default.Help,
                         title = "Hjálp & Stuðningur",
                         subtitle = "Opna hjálparskjöl",
-                        onClick = { /* Help documentation */ }
+                        onClick = onHelp
                     )
                 }
             }

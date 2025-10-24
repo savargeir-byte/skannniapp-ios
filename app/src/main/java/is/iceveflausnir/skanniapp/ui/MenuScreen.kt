@@ -24,7 +24,8 @@ fun MenuScreen(
     onSignOut: () -> Unit = {},
     onExportCsv: () -> Unit = {},
     onSendEmail: () -> Unit = {},
-    onNavigateToHelp: () -> Unit = {}
+    onNavigateToHelp: () -> Unit = {},
+    onNavigateToAbout: () -> Unit = {}
 ) {
     Box(
         modifier = Modifier
@@ -121,6 +122,12 @@ fun MenuScreen(
                         text = "Hjálp",
                         icon = Icons.Default.Help,
                         onClick = onNavigateToHelp
+                    )
+                    
+                    MenuItemButton(
+                        text = "Um appið",
+                        icon = Icons.Default.Info,
+                        onClick = onNavigateToAbout
                     )
                     
                     Divider(

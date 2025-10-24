@@ -156,31 +156,34 @@ fun AuthScreen(
         ) {
             Spacer(modifier = Modifier.height(40.dp))
             
-            // App Logo and Welcome
+            // App Logo and Welcome - using ReceiptLong icon as Skanni logo
             Icon(
-                imageVector = Icons.Default.Add,
+                imageVector = Icons.Default.ReceiptLong,
                 contentDescription = "SkanniApp Logo",
-                modifier = Modifier.size(80.dp),
+                modifier = Modifier.size(120.dp),
                 tint = MaterialTheme.colorScheme.onPrimary
             )
             
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(24.dp))
             
             Text(
                 text = "SkanniApp",
-                style = MaterialTheme.typography.headlineLarge,
+                style = MaterialTheme.typography.displaySmall,
                 color = MaterialTheme.colorScheme.onPrimary,
                 fontWeight = FontWeight.Bold
             )
             
+            Spacer(modifier = Modifier.height(8.dp))
+            
             Text(
                 text = "Skanna og vista reikninga auðveldlega",
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
-                textAlign = TextAlign.Center
+                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 32.dp)
             )
             
-            Spacer(modifier = Modifier.height(48.dp))
+            Spacer(modifier = Modifier.height(64.dp))
             
             // Email/Password Fields
             Card(

@@ -22,6 +22,8 @@ import `is`.iceveflausnir.skanniapp.ui.theme.SkanniAppTheme
 import `is`.iceveflausnir.skanniapp.ui.SkanniHomeScreen
 import `is`.iceveflausnir.skanniapp.ui.OverviewScreen
 import `is`.iceveflausnir.skanniapp.ui.InvoiceFormScreen
+import `is`.iceveflausnir.skanniapp.ui.AboutScreen
+import `is`.iceveflausnir.skanniapp.ui.HelpScreen
 import `is`.iceveflausnir.skanniapp.ui.settings.SettingsScreen
 import `is`.iceveflausnir.skanniapp.ui.auth.AuthScreen
 import `is`.iceveflausnir.skanniapp.ui.scanner.InvoiceScannerScreen
@@ -401,6 +403,8 @@ fun AppRoot() {
                             if (file != null) CsvExporter.sendViaEmail(activity, file) else Toast.makeText(activity, "Engin gögn fyrir mánuð", Toast.LENGTH_SHORT).show()
                         },
                         onMenu = { navScreen = "settings" },
+                        onAbout = { navScreen = "about" },
+                        onHelp = { navScreen = "help" },
                         onLogout = {
                             scope.launch {
                                 authService.signOut()
@@ -490,10 +494,21 @@ fun AppRoot() {
                             activity.cacheDir.listFiles()?.forEach { if (it.name.startsWith("temp_") || it.name.endsWith(".tmp")) it.delete() }
                             Toast.makeText(activity, "Skyndiminni hreinsað", Toast.LENGTH_SHORT).show()
                         },
-                        onAbout = { Toast.makeText(activity, "SkanniApp", Toast.LENGTH_SHORT).show() },
+                        onAbout = { navScreen = "about" },
+                        onHelp = { navScreen = "help" },
                         onThemeChanged = { /* Hook up SettingsManager later */ },
                         onLanguageChanged = { _ -> /* Recreate later */ },
                         onSignOut = { navScreen = "auth" }
+                    )
+                }
+                navScreen == "about" -> {
+                    AboutScreen(
+                        onBack = { navScreen = "home" }
+                    )
+                }
+                navScreen == "help" -> {
+                    HelpScreen(
+                        onBack = { navScreen = "home" }
                     )
                 }
                 navScreen == "form" -> {
