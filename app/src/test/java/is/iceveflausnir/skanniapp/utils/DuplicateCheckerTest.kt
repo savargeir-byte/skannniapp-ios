@@ -41,13 +41,29 @@ class DuplicateCheckerTest {
     @Before
     fun setUp() {
         duplicateChecker = DuplicateChecker(mockInvoiceDao, mockHasher)
+        
+        // Setup default mock behavior
+        `when`(mockHasher.hashImage(any(), any())).thenReturn(DEFAULT_HASH)
+        `when`(mockHasher.isValidHash(any())).thenReturn(true)
+        `when`(mockHasher.hashMetadata(any(), any(), any())).thenAnswer { invocation ->
+            val vendor = invocation.getArgument<String>(0)
+            val date = invocation.getArgument<Date>(1)
+            val amount = invocation.getArgument<Double>(2)
+            // Use real implementation
+            InvoiceHasher().hashMetadata(vendor, date, amount)
+        }
+    }
+    
+    companion object {
+        const val DEFAULT_HASH = "1010101010101010101010101010101010101010101010101010101010101010"
+        const val SIMILAR_HASH = "1010101010101010101010101010101010101010101010101010101010101000" // 95% similar
+        const val DIFFERENT_HASH = "0000000000000000000000000000000000000000000000000000000000000000"
     }
     
     @Test
     fun `findDuplicates returns empty when no existing invoices`() = runBlocking {
         // Given: No existing invoices
         `when`(mockInvoiceDao.getAll()).thenReturn(emptyList())
-        `when`(mockHasher.hashImage(any(), any())).thenReturn("1010101010101010101010101010101010101010101010101010101010101010")
         
         // When
         val result = duplicateChecker.findDuplicates(
@@ -65,8 +81,10 @@ class DuplicateCheckerTest {
     
     @Test
     fun `findDuplicates detects exact metadata match`() = runBlocking {
-        // Given: Existing invoice with same metadata
+        // Given: Existing invoice with same metadata but different image
         val date = Date(1729756800000L)
+        val metadataHash = InvoiceHasher().hashMetadata("Bónus", date, 1000.0)
+        
         val existingInvoice = LocalInvoice(
             id = "existing-id",
             vendorName = "Bónus",
@@ -75,13 +93,12 @@ class DuplicateCheckerTest {
             vat = 0.0,
             totalAmount = 1000.0,
             imageUri = "file:///test.jpg",
+            imageHash = DIFFERENT_HASH, // Different image
+            metadataHash = metadataHash, // Same metadata
             userId = "user123"
         )
         
         `when`(mockInvoiceDao.getAll()).thenReturn(listOf(existingInvoice))
-        `when`(mockHasher.hashImage(any(), any())).thenReturn("1010101010101010101010101010101010101010101010101010101010101010")
-        `when`(mockHasher.hashMetadata(eq("Bónus"), any(), eq(1000.0)))
-            .thenReturn("bonus|2024-10-24|1000.00")
         
         // When
         val result = duplicateChecker.findDuplicates(

@@ -12,7 +12,7 @@ import java.util.*
  * Image and metadata hashing utility for duplicate detection
  * Uses difference hash (dHash) algorithm for image fingerprinting
  */
-class InvoiceHasher {
+open class InvoiceHasher {
     
     companion object {
         private const val TAG = "InvoiceHasher"
@@ -27,7 +27,7 @@ class InvoiceHasher {
      * @param context Android context for content resolver
      * @return 64-character hash string (or empty if error)
      */
-    fun hashImage(imageUri: Uri, context: Context): String {
+    open fun hashImage(imageUri: Uri, context: Context): String {
         return try {
             val inputStream = context.contentResolver.openInputStream(imageUri)
             if (inputStream == null) {
