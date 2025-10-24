@@ -44,6 +44,10 @@ import `is`.iceveflausnir.skanniapp.data.firebase.UserFeedbackManager
 import `is`.iceveflausnir.skanniapp.utils.CorrectionType
 import `is`.iceveflausnir.skanniapp.firebase.FirebaseAuthService
 import `is`.iceveflausnir.skanniapp.ocr.AiOcrProcessor
+import `is`.iceveflausnir.skanniapp.utils.DuplicateChecker
+import `is`.iceveflausnir.skanniapp.utils.DuplicateCandidate
+import `is`.iceveflausnir.skanniapp.utils.InvoiceHasher
+import `is`.iceveflausnir.skanniapp.ui.components.DuplicateWarningDialog
 
 class MainActivity : ComponentActivity() {
     val invoiceStore by lazy { InvoiceStore(this) }
@@ -88,6 +92,13 @@ fun AppRoot() {
     var showScanner by remember { mutableStateOf(false) }
     var currentInvoice by remember { mutableStateOf<InvoiceRecord?>(null) }
     var autoStartScan by remember { mutableStateOf(false) }
+    
+    // Duplicate detection state
+    val duplicateChecker = remember { DuplicateChecker(activity.invoiceRepository.invoiceDao) }
+    var showDuplicateDialog by remember { mutableStateOf(false) }
+    var duplicateCandidates by mutableStateOf<List<DuplicateCandidate>>(emptyList())
+    var pendingInvoice by remember { mutableStateOf<`is`.iceveflausnir.skanniapp.database.entities.LocalInvoice?>(null) }
+    var pendingImageUri by remember { mutableStateOf<Uri?>(null) }
 
     fun normalizeDate(input: String?): String {
         if (input.isNullOrBlank()) return LocalDate.now().toString()
@@ -224,6 +235,32 @@ fun AppRoot() {
                                         synced = false,
                                         userId = userId
                                     )
+                                    
+                                    // CHECK FOR DUPLICATES before saving
+                                    if (imageUri != null) {
+                                        try {
+                                            val duplicateResult = duplicateChecker.findDuplicates(
+                                                imageUri = imageUri,
+                                                vendor = parsed.vendor,
+                                                amount = parsed.amount,
+                                                date = java.util.Date(System.currentTimeMillis()),
+                                                context = activity
+                                            )
+                                            
+                                            if (duplicateResult.isDuplicate && duplicateResult.candidates.isNotEmpty()) {
+                                                android.util.Log.d("Main", "⚠️ Potential duplicates found: ${duplicateResult.candidates.size}")
+                                                // Store pending invoice and show dialog
+                                                pendingInvoice = localInvoice
+                                                pendingImageUri = imageUri
+                                                duplicateCandidates = duplicateResult.candidates
+                                                showDuplicateDialog = true
+                                                return@launch // Don't save yet, wait for user decision
+                                            }
+                                        } catch (e: Exception) {
+                                            android.util.Log.e("Main", "Duplicate check failed: ${e.message}", e)
+                                            // Continue with save if duplicate check fails
+                                        }
+                                    }
                                     
                                     // Save with offline-first repository
                                     scope.launch {
@@ -558,7 +595,66 @@ fun AppRoot() {
                     )
                 }
             }
+            
+            // Duplicate Warning Dialog
+            if (showDuplicateDialog && duplicateCandidates.isNotEmpty() && pendingInvoice != null) {
+                DuplicateWarningDialog(
+                    candidates = duplicateCandidates,
+                    onKeepBoth = {
+                        // User chose to save despite duplicates
+                        val invoice = pendingInvoice!!
+                        scope.launch {
+                            val result = activity.invoiceRepository.saveInvoice(invoice)
+                            if (result.isSuccess) {
+                                android.util.Log.d("Main", "✅ Invoice saved (kept both): ${invoice.id}")
+                                // Also save to old InvoiceStore for backward compatibility
+                                val dateFormat = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT)
+                                val dateString = dateFormat.format(invoice.date)
+                                val legacyInvoice = InvoiceRecord(
+                                    id = System.currentTimeMillis(),
+                                    date = dateString,
+                                    monthKey = ensureMonthKey(dateString),
+                                    vendor = invoice.vendorName,
+                                    amount = invoice.amount,
+                                    vat = invoice.vat,
+                                    vat24 = 0.0,
+                                    vat11 = 0.0,
+                                    imagePath = invoice.imageUri,
+                                    invoiceNumber = invoice.invoiceNumber,
+                                    ocrText = null
+                                )
+                                activity.invoiceStore.add(legacyInvoice)
+                                notes = activity.invoiceStore.loadAll()
+                            } else {
+                                android.util.Log.e("Main", "❌ Failed to save invoice: ${result.exceptionOrNull()?.message}")
+                            }
+                        }
+                        // Reset state
+                        showDuplicateDialog = false
+                        pendingInvoice = null
+                        pendingImageUri = null
+                        duplicateCandidates = emptyList()
+                    },
+                    onCancel = {
+                        // User chose not to save
+                        android.util.Log.d("Main", "❌ User cancelled save due to duplicates")
+                        // Reset state
+                        showDuplicateDialog = false
+                        pendingInvoice = null
+                        pendingImageUri = null
+                        duplicateCandidates = emptyList()
+                    },
+                    onDismiss = {
+                        // Dialog dismissed (same as cancel)
+                        showDuplicateDialog = false
+                        pendingInvoice = null
+                        pendingImageUri = null
+                        duplicateCandidates = emptyList()
+                    }
+                )
+            }
         }
     }
 }
+
 
