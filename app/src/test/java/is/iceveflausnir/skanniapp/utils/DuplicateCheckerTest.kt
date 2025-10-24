@@ -10,8 +10,11 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mock
-import org.mockito.Mockito.*
+import org.mockito.Mockito.`when`
 import org.mockito.junit.MockitoJUnitRunner
+import org.mockito.kotlin.any
+import org.mockito.kotlin.anyOrNull
+import org.mockito.kotlin.eq
 import java.util.*
 
 /**
@@ -243,7 +246,7 @@ class DuplicateCheckerTest {
         
         `when`(mockInvoiceDao.getAll()).thenReturn(listOf(invoice1, invoice2, invoice3))
         `when`(mockHasher.hashImage(any(), any())).thenReturn("newHash")
-        `when`(mockHasher.calculateImageSimilarity(eq("newHash"), anyString()))
+        `when`(mockHasher.calculateImageSimilarity(eq("newHash"), any<String>()))
             .thenReturn(92.0, 98.0, 85.0) // Different similarities
         `when`(mockHasher.hashMetadata(any(), any(), any())).thenReturn("different")
         

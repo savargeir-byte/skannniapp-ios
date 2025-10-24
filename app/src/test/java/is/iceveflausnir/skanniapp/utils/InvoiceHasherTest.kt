@@ -116,13 +116,13 @@ class InvoiceHasherTest {
     
     @Test
     fun `calculateImageSimilarity returns correct percentage`() {
-        // Hashes that differ by 6 bits out of 64 = ~90.625% similar
+        // Hashes that differ by 3 bits out of 64 = ~95.3% similar
         val hash1 = "1010101010101010101010101010101010101010101010101010101010101010"
         val hash2 = "1010101010101010101010101010101010101010101010101010101010000000"
         
         val similarity = hasher.calculateImageSimilarity(hash1, hash2)
         
-        assertTrue("Should be around 90% similar", similarity > 89.0 && similarity < 91.0)
+        assertTrue("Should be around 95% similar", similarity > 94.0 && similarity < 96.0)
     }
     
     @Test

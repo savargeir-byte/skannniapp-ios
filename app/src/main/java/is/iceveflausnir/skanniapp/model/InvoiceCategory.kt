@@ -122,13 +122,22 @@ enum class InvoiceCategory(
                 vendorLower.contains("olís") ||
                 vendorLower.contains("olis") ||
                 vendorLower.contains("ob") ||
-                vendorLower.contains("atlantsolía") -> FUEL
+                vendorLower.contains("atlantsolía") ||
+                vendorLower.contains("atlantsolia") -> FUEL
 
                 // Office supplies
                 vendorLower.contains("penninn") ||
-                vendorLower.contains("eymundsson") ||
+                vendorLower.contains("eymundsson") -> OFFICE_SUPPLIES
+                
+                // Maintenance & Repairs
                 vendorLower.contains("byko") ||
-                vendorLower.contains("húsasmiðjan") -> OFFICE_SUPPLIES
+                vendorLower.contains("húsasmiðjan") ||
+                vendorLower.contains("husasmidjan") -> MAINTENANCE
+                
+                // Equipment
+                vendorLower.contains("elko") ||
+                vendorLower.contains("tölvutek") ||
+                vendorLower.contains("tolvutek") -> EQUIPMENT
 
                 // Travel
                 vendorLower.contains("icelandair") ||
