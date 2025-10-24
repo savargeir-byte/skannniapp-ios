@@ -20,6 +20,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import `is`.iceveflausnir.skanniapp.model.InvoiceRecord
+import `is`.iceveflausnir.skanniapp.ui.components.CategoryDropdown
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,6 +44,7 @@ fun InvoiceFormScreen(
     var dagsetning by remember { mutableStateOf(invoice?.date ?: "") }
     var upphaeð by remember { mutableStateOf(invoice?.amount?.toString() ?: "") }
     var vsk by remember { mutableStateOf(invoice?.vat?.toString() ?: "") }
+    var category by remember { mutableStateOf(invoice?.categoryId ?: "Óflokkaður") }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
     Box(
@@ -188,6 +190,13 @@ fun InvoiceFormScreen(
                             icon = Icons.Default.CalendarToday
                         )
 
+                        // Category dropdown
+                        CategoryDropdown(
+                            selectedCategory = category,
+                            onCategorySelected = { category = it },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
                         ModernFormField(
                             label = "Upphæð (kr)",
                             value = upphaeð,
@@ -236,7 +245,9 @@ fun InvoiceFormScreen(
                                         invoiceNumber = reikningsnr,
                                         date = dagsetning,
                                         amount = upphaeð.toDoubleOrNull() ?: original.amount,
-                                        vat = vsk.toDoubleOrNull() ?: original.vat
+                                        vat = vsk.toDoubleOrNull() ?: original.vat,
+                                        categoryId = category,
+                                        isManuallyClassified = true // Mark as manually classified
                                     )
                                     onSave(updatedInvoice)
                                 }

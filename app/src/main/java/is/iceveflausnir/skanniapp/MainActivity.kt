@@ -76,13 +76,18 @@ fun AppRoot() {
     val activity = androidx.compose.ui.platform.LocalContext.current as MainActivity
     val scope = rememberCoroutineScope()
     val aiOcr by remember { mutableStateOf(AiOcrProcessor(activity)) }
-    var navScreen by remember { mutableStateOf("home") }
+    val authService = remember { FirebaseAuthService(activity) }
+    
+    // Check if user is logged in - if not, show auth screen
+    val isLoggedIn by authService.currentUser.collectAsState()
+    val initialScreen = if (isLoggedIn != null) "home" else "auth"
+    
+    var navScreen by remember { mutableStateOf(initialScreen) }
     var selectedMonth by remember { mutableStateOf(YearMonth.now()) }
     var notes by remember { mutableStateOf(activity.invoiceStore.loadAll()) }
     var showScanner by remember { mutableStateOf(false) }
     var currentInvoice by remember { mutableStateOf<InvoiceRecord?>(null) }
     var autoStartScan by remember { mutableStateOf(false) }
-    val authService = remember { FirebaseAuthService(activity) }
 
     fun normalizeDate(input: String?): String {
         if (input.isNullOrBlank()) return LocalDate.now().toString()
@@ -548,8 +553,7 @@ fun AppRoot() {
                         authService = authService,
                         onAuthSuccess = {
                             Toast.makeText(activity, "Innskráning tókst", Toast.LENGTH_SHORT).show()
-                            // Return to settings to retry sync, or home if no prior intent
-                            navScreen = "settings"
+                            navScreen = "home"
                         }
                     )
                 }
