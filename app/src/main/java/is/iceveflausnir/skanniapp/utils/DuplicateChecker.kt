@@ -89,10 +89,13 @@ class DuplicateChecker(
                     continue
                 }
                 
-                val existingUri = Uri.parse(existing.imageUri)
+                // Use stored hash if available, otherwise calculate it
+                val existingImageHash = existing.imageHash ?: run {
+                    val existingUri = Uri.parse(existing.imageUri)
+                    hasher.hashImage(existingUri, context)
+                }
                 
                 // Calculate image similarity
-                val existingImageHash = hasher.hashImage(existingUri, context)
                 val imageSimilarity = if (hasher.isValidHash(newImageHash) && 
                                           hasher.isValidHash(existingImageHash)) {
                     hasher.calculateImageSimilarity(newImageHash, existingImageHash)
@@ -100,8 +103,8 @@ class DuplicateChecker(
                     0.0
                 }
                 
-                // Check metadata match
-                val existingMetadataHash = hasher.hashMetadata(
+                // Use stored metadata hash if available, otherwise calculate it
+                val existingMetadataHash = existing.metadataHash ?: hasher.hashMetadata(
                     existing.vendorName,
                     existing.date,
                     existing.amount

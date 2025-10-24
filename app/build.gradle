@@ -90,6 +90,12 @@ android {
         jvmTarget = '11'
     }
     
+    testOptions {
+        unitTests {
+            returnDefaultValues = true // Mock android.util.Log and other Android framework classes
+        }
+    }
+    
     buildFeatures {
         compose true
         buildConfig true

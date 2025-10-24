@@ -220,10 +220,25 @@ fun AppRoot() {
                                     
                                     // Create LocalInvoice for offline-first storage
                                     val invoiceId = java.util.UUID.randomUUID().toString()
+                                    val invoiceDate = java.util.Date(System.currentTimeMillis())
+                                    
+                                    // Generate hashes for duplicate detection
+                                    val imageHash = if (imageUri != null) {
+                                        try {
+                                            `is`.iceveflausnir.skanniapp.utils.InvoiceHasher().hashImage(imageUri, activity)
+                                        } catch (e: Exception) {
+                                            android.util.Log.w("Main", "Failed to generate image hash: ${e.message}")
+                                            null
+                                        }
+                                    } else null
+                                    
+                                    val metadataHash = `is`.iceveflausnir.skanniapp.utils.InvoiceHasher()
+                                        .hashMetadata(parsed.vendor, invoiceDate, parsed.amount)
+                                    
                                     val localInvoice = `is`.iceveflausnir.skanniapp.database.entities.LocalInvoice(
                                         id = invoiceId,
                                         vendorName = parsed.vendor,
-                                        date = java.util.Date(System.currentTimeMillis()),
+                                        date = invoiceDate,
                                         amount = parsed.amount,
                                         vat = parsed.vat,
                                         totalAmount = parsed.amount + parsed.vat,
@@ -232,6 +247,8 @@ fun AppRoot() {
                                         notes = null,
                                         imageUri = imageUri?.toString() ?: "",
                                         imageLocalPath = imageUri?.path,
+                                        imageHash = imageHash,
+                                        metadataHash = metadataHash,
                                         synced = false,
                                         userId = userId
                                     )

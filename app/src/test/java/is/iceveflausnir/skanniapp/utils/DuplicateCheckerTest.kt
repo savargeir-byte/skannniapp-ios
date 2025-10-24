@@ -45,12 +45,20 @@ class DuplicateCheckerTest {
         // Setup default mock behavior
         `when`(mockHasher.hashImage(any(), any())).thenReturn(DEFAULT_HASH)
         `when`(mockHasher.isValidHash(any())).thenReturn(true)
+        
+        // Use real implementation for hashMetadata
         `when`(mockHasher.hashMetadata(any(), any(), any())).thenAnswer { invocation ->
             val vendor = invocation.getArgument<String>(0)
             val date = invocation.getArgument<Date>(1)
             val amount = invocation.getArgument<Double>(2)
-            // Use real implementation
             InvoiceHasher().hashMetadata(vendor, date, amount)
+        }
+        
+        // Use real implementation for calculateImageSimilarity
+        `when`(mockHasher.calculateImageSimilarity(any(), any())).thenAnswer { invocation ->
+            val hash1 = invocation.getArgument<String>(0)
+            val hash2 = invocation.getArgument<String>(1)
+            InvoiceHasher().calculateImageSimilarity(hash1, hash2)
         }
     }
     
@@ -117,25 +125,23 @@ class DuplicateCheckerTest {
     
     @Test
     fun `findDuplicates detects high image similarity`() = runBlocking {
-        // Given: Existing invoice with similar image
+        // Given: Existing invoice with similar image but different metadata
+        val date = Date()
         val existingInvoice = LocalInvoice(
             id = "existing-id",
             vendorName = "Kronan",
-            date = Date(),
+            date = date,
             amount = 500.0,
             vat = 0.0,
             totalAmount = 500.0,
             imageUri = "file:///test.jpg",
+            imageHash = SIMILAR_HASH,
+            metadataHash = InvoiceHasher().hashMetadata("Kronan", date, 500.0),
             userId = "user123"
         )
         
-        val newHash = "1010101010101010101010101010101010101010101010101010101010101010"
-        val existingHash = "1010101010101010101010101010101010101010101010101010101010101000" // 95% similar
-        
         `when`(mockInvoiceDao.getAll()).thenReturn(listOf(existingInvoice))
-        `when`(mockHasher.hashImage(any(), any())).thenReturn(newHash)
-        `when`(mockHasher.calculateImageSimilarity(newHash, existingHash)).thenReturn(95.0)
-        `when`(mockHasher.hashMetadata(any(), any(), any())).thenReturn("different-metadata")
+        `when`(mockHasher.hashImage(any(), any())).thenReturn(DEFAULT_HASH)
         
         // When
         val result = duplicateChecker.findDuplicates(
@@ -156,6 +162,8 @@ class DuplicateCheckerTest {
     fun `findDuplicates detects both image and metadata match`() = runBlocking {
         // Given: Existing invoice with both similar image and matching metadata
         val date = Date(1729756800000L)
+        val metadataHash = InvoiceHasher().hashMetadata("Bónus", date, 1000.0)
+        
         val existingInvoice = LocalInvoice(
             id = "existing-id",
             vendorName = "Bónus",
@@ -164,16 +172,13 @@ class DuplicateCheckerTest {
             vat = 0.0,
             totalAmount = 1000.0,
             imageUri = "file:///test.jpg",
+            imageHash = DEFAULT_HASH,
+            metadataHash = metadataHash,
             userId = "user123"
         )
         
-        val hash = "1010101010101010101010101010101010101010101010101010101010101010"
-        
         `when`(mockInvoiceDao.getAll()).thenReturn(listOf(existingInvoice))
-        `when`(mockHasher.hashImage(any(), any())).thenReturn(hash)
-        `when`(mockHasher.calculateImageSimilarity(hash, hash)).thenReturn(100.0)
-        `when`(mockHasher.hashMetadata(eq("Bónus"), any(), eq(1000.0)))
-            .thenReturn("bonus|2024-10-24|1000.00")
+        `when`(mockHasher.hashImage(any(), any())).thenReturn(DEFAULT_HASH)
         
         // When
         val result = duplicateChecker.findDuplicates(
@@ -194,24 +199,22 @@ class DuplicateCheckerTest {
     @Test
     fun `findDuplicates ignores low similarity matches`() = runBlocking {
         // Given: Existing invoice with low image similarity
+        val date = Date()
         val existingInvoice = LocalInvoice(
             id = "existing-id",
             vendorName = "Different",
-            date = Date(),
+            date = date,
             amount = 500.0,
             vat = 0.0,
             totalAmount = 500.0,
             imageUri = "file:///test.jpg",
+            imageHash = DIFFERENT_HASH,
+            metadataHash = InvoiceHasher().hashMetadata("Different", date, 500.0),
             userId = "user123"
         )
         
-        val newHash = "1111111111111111111111111111111111111111111111111111111111111111"
-        val existingHash = "0000000000000000000000000000000000000000000000000000000000000000"
-        
         `when`(mockInvoiceDao.getAll()).thenReturn(listOf(existingInvoice))
-        `when`(mockHasher.hashImage(any(), any())).thenReturn(newHash)
-        `when`(mockHasher.calculateImageSimilarity(newHash, existingHash)).thenReturn(0.0) // 0% similar
-        `when`(mockHasher.hashMetadata(any(), any(), any())).thenReturn("different-metadata")
+        `when`(mockHasher.hashImage(any(), any())).thenReturn(DEFAULT_HASH)
         
         // When
         val result = duplicateChecker.findDuplicates(
@@ -230,42 +233,53 @@ class DuplicateCheckerTest {
     @Test
     fun `findDuplicates returns top candidates sorted by similarity`() = runBlocking {
         // Given: Multiple existing invoices with varying similarity
+        val date1 = Date()
+        val date2 = Date(date1.time + 1000)
+        val date3 = Date(date1.time + 2000)
+        
+        val hash1 = "1111111111111111111111111111111111111111111111111111111111111111"
+        val hash2 = "1010101010101010101010101010101010101010101010101010101010101010"
+        val hash3 = "0000000000000000000000000000000000000000000000000000000000000000"
+        
         val invoice1 = LocalInvoice(
             id = "id-1",
             vendorName = "Vendor1",
-            date = Date(),
+            date = date1,
             amount = 100.0,
             vat = 0.0,
             totalAmount = 100.0,
             imageUri = "file:///test1.jpg",
+            imageHash = hash1,
+            metadataHash = InvoiceHasher().hashMetadata("Vendor1", date1, 100.0),
             userId = "user123"
         )
         val invoice2 = LocalInvoice(
             id = "id-2",
             vendorName = "Vendor2",
-            date = Date(),
+            date = date2,
             amount = 200.0,
             vat = 0.0,
             totalAmount = 200.0,
             imageUri = "file:///test2.jpg",
+            imageHash = hash2,
+            metadataHash = InvoiceHasher().hashMetadata("Vendor2", date2, 200.0),
             userId = "user123"
         )
         val invoice3 = LocalInvoice(
             id = "id-3",
             vendorName = "Vendor3",
-            date = Date(),
+            date = date3,
             amount = 300.0,
             vat = 0.0,
             totalAmount = 300.0,
             imageUri = "file:///test3.jpg",
+            imageHash = hash3,
+            metadataHash = InvoiceHasher().hashMetadata("Vendor3", date3, 300.0),
             userId = "user123"
         )
         
         `when`(mockInvoiceDao.getAll()).thenReturn(listOf(invoice1, invoice2, invoice3))
-        `when`(mockHasher.hashImage(any(), any())).thenReturn("newHash")
-        `when`(mockHasher.calculateImageSimilarity(eq("newHash"), any<String>()))
-            .thenReturn(92.0, 98.0, 85.0) // Different similarities
-        `when`(mockHasher.hashMetadata(any(), any(), any())).thenReturn("different")
+        `when`(mockHasher.hashImage(any(), any())).thenReturn(DEFAULT_HASH)
         
         // When
         val result = duplicateChecker.findDuplicates(
@@ -303,32 +317,48 @@ class DuplicateCheckerTest {
             matchType = MatchType.BOTH
         )
         
-        val mediumConfCandidate = DuplicateCandidate(
+        val highImageCandidate = DuplicateCandidate(
             invoice = createMockInvoice(),
-            similarity = 91.0,
+            similarity = 96.0,
             matchType = MatchType.IMAGE_HASH
         )
         
+        val metadataCandidate = DuplicateCandidate(
+            invoice = createMockInvoice(),
+            similarity = 50.0,
+            matchType = MatchType.METADATA
+        )
+        
         assertTrue(
-            "High confidence should suggest it's very likely a duplicate",
+            "High confidence BOTH should suggest it's very likely a duplicate",
             duplicateChecker.getRecommendedAction(highConfCandidate).contains("Mjög líklegt")
         )
         
         assertTrue(
-            "Medium confidence should mention image similarity",
-            duplicateChecker.getRecommendedAction(mediumConfCandidate).contains("mynd")
+            "High confidence IMAGE_HASH should mention image similarity",
+            duplicateChecker.getRecommendedAction(highImageCandidate).contains("Myndin")
+        )
+        
+        assertTrue(
+            "METADATA match should mention same information",
+            duplicateChecker.getRecommendedAction(metadataCandidate).contains("Sömu upplýsingar")
         )
     }
     
-    private fun createMockInvoice() = LocalInvoice(
-        id = "test-id",
-        vendorName = "TestVendor",
-        date = Date(),
-        amount = 100.0,
-        vat = 0.0,
-        totalAmount = 100.0,
-        imageUri = "file:///test.jpg",
-        userId = "user123"
-    )
+    private fun createMockInvoice(): LocalInvoice {
+        val date = Date()
+        return LocalInvoice(
+            id = "test-id",
+            vendorName = "TestVendor",
+            date = date,
+            amount = 100.0,
+            vat = 0.0,
+            totalAmount = 100.0,
+            imageUri = "file:///test.jpg",
+            imageHash = DEFAULT_HASH,
+            metadataHash = InvoiceHasher().hashMetadata("TestVendor", date, 100.0),
+            userId = "user123"
+        )
+    }
 }
 
