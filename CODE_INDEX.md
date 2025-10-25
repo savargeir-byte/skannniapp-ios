@@ -1,8 +1,44 @@
 # 📚 SkanniApp - Code Index & Architecture Map
 
-**Version:** 1.0.41  
+**Version:** 1.0.42  
 **Last Updated:** October 25, 2025  
 **Purpose:** Comprehensive index of all functionality and code locations
+
+---
+
+## 🆕 Latest Updates (v1.0.42)
+
+### Item Summary Feature
+**Added:** October 25, 2025
+
+**Overview:**
+Automatic extraction and intelligent summarization of purchased items from receipt scans. Shows what was bought in a concise, Icelandic-formatted summary.
+
+**Key Components:**
+- **Enhanced Item Detection:** Section-aware parsing with improved filtering (20 items max)
+- **Smart Summary Generation:** Three formatting modes based on item count
+- **Full Integration:** Database, Firestore sync, and data model updates
+
+**Example Output:**
+- Few items: "Mjólk, Brauð, Smjör"
+- Medium items: "Mjólk, Brauð, Smjör, Ostur, Kaffi og 5 vörur til viðbótar"
+- Many items: "Mjólk, Brauð, Smjör o.fl. (15 vörur)"
+
+**Files Modified:**
+- `IcelandicInvoiceParser.kt` - Enhanced findItems(), added createItemsSummary()
+- `LocalInvoice.kt` - Added itemsSummary field
+- `AppDatabase.kt` - Migration 3→4 for schema update
+- `InvoiceRepository.kt` - Firestore sync support
+- `MainActivity.kt` - Integration point
+- `build.gradle` - Version bump to 42
+
+**Database Migration:**
+```sql
+-- Migration 3 to 4
+ALTER TABLE invoices ADD COLUMN itemsSummary TEXT
+```
+
+**Documentation:** See `RELEASE_NOTES_v1.0.42.md` for full details
 
 ---
 
@@ -105,7 +141,7 @@ Storage Layer (Room Database, Firebase)
 
 #### IcelandicInvoiceParser
 **File:** `utils/IcelandicInvoiceParser.kt`  
-**Lines:** 1020 total  
+**Lines:** 1220+ total  
 **Purpose:** Parse OCR text into structured invoice data
 
 **Vendor List:** Lines 46-85
@@ -126,11 +162,44 @@ Storage Layer (Room Database, Firebase)
 **Date Patterns:** Lines 167-172
 **Invoice Number Patterns:** Lines 174-191
 
+**Item Summary Feature (NEW v1.0.42):**
+- **findItems()** - Lines 1127-1185
+  - Section-aware parsing (detects item headers/totals)
+  - Filters invalid lines (separators, too short/long, numbers-only)
+  - Detects headers: "vara", "vörur", "lýsing", "prís"
+  - Stops at totals: "samtals", "alls", "vsk"
+  - Returns up to 20 items with prices
+  - Logging: 🛒 🛍️ 📋
+
+- **createItemsSummary()** - Lines ~1190-1240
+  - Creates Icelandic summary based on item count
+  - Cleans item names (removes prices/quantities)
+  - Three formats: all items / first 5 + count / first 3 + count
+  - Returns: "Mjólk, Brauð, Smjör o.fl. (X vörur)"
+
+**ParsedInvoice Data Class:** Lines 210-220
+```kotlin
+data class ParsedInvoice(
+    val vendor: String,
+    val amount: Double,
+    val vat: Double,
+    val invoiceNumber: String,
+    val date: String,
+    val items: List<String> = emptyList(),
+    val itemsSummary: String = "",  // NEW v1.0.42
+    val confidence: Float = 0f,
+    val vat24: Double = 0.0,
+    val vat11: Double = 0.0
+)
+```
+
 **Key Functions:**
 - `parseInvoiceText(text: String)` - Main parsing entry point
 - `extractVendor(text: String)` - Vendor detection
 - `extractAmount(text: String)` - Amount extraction
 - `extractVat(text: String)` - VAT extraction
+- `findItems(text: String)` - Item list extraction (NEW)
+- `createItemsSummary(items: List<String>)` - Summary generation (NEW)
 
 #### AiOcrProcessor
 **File:** `ocr/AiOcrProcessor.kt`  
@@ -209,9 +278,47 @@ data class InvoiceRecord(
 
 #### Database Entities
 **File:** `database/entities/LocalInvoice.kt`  
+**Lines:** 60 total  
 **Purpose:** Room database entity for offline storage
 
 **Fields:**
+- Core: `id`, `vendorName`, `date`, `amount`, `vat`, `totalAmount`
+- VAT Breakdown: `vat24`, `vat11`
+- Metadata: `invoiceNumber`, `category`, `notes`
+- **Items (NEW v1.0.42):** `itemsSummary` - Short summary of purchased items
+- Images: `imageUri`, `imageLocalPath`
+- OCR Status: `ocrStatus`, `ocrError`
+- Duplicate Detection: `imageHash`, `metadataHash`
+- Sync: `synced`, `syncAttempts`, `lastSyncAttempt`, `syncError`
+- Timestamps: `createdAt`, `updatedAt`
+- User: `userId`
+
+**Database Version:** 4 (updated in v1.0.42)
+
+**Migrations:**
+- Version 2→3: Added OCR status, VAT breakdown
+- **Version 3→4 (NEW):** Added itemsSummary field
+
+**File:** `database/AppDatabase.kt`  
+**Purpose:** Room database configuration
+
+```kotlin
+@Database(
+    entities = [LocalInvoice::class, SyncQueue::class],
+    version = 4,  // Updated in v1.0.42
+    exportSchema = true
+)
+```
+
+**Migrations:**
+```kotlin
+// Migration 3 to 4: Add items summary
+private val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL("ALTER TABLE invoices ADD COLUMN itemsSummary TEXT")
+    }
+}
+```
 - All invoice data
 - `imageHash` - For duplicate detection
 - `metadataHash` - For duplicate detection
@@ -239,14 +346,45 @@ data class InvoiceRecord(
 
 #### InvoiceRepository
 **File:** `repository/InvoiceRepository.kt`  
-**Purpose:** Room database + Firebase sync
+**Lines:** 505 total  
+**Purpose:** Room database + Firebase sync + Real-time updates
+
+**Key Features:**
+- Offline-first architecture
+- Real-time Firestore sync
+- Automatic conflict resolution
+- Background upload queue
 
 **DAO:** `InvoiceDao` - 30+ database queries
+
 **Functions:**
 - `saveInvoice()` - Save to local DB
 - `getAllInvoices()` - Get all from DB
-- `syncToFirebase()` - Upload to cloud
+- `syncToFirebase()` - Upload to cloud with itemsSummary (v1.0.42)
+- `observeInvoicesFromFirestore()` - Real-time listener with itemsSummary support
+- `observeAllInvoices()` - Merged local + remote stream
+- `uploadImageToStorage()` - Firebase Storage with correct bucket
 - Background sync via WorkManager
+
+**Firestore Document Structure (Updated v1.0.42):**
+```kotlin
+hashMapOf(
+    "vendorName" to invoice.vendorName,
+    "amount" to invoice.amount,
+    "vat" to invoice.vat,
+    "totalAmount" to invoice.totalAmount,
+    "invoiceNumber" to invoice.invoiceNumber,
+    "itemsSummary" to invoice.itemsSummary,  // NEW
+    "imageUrl" to imageUrl,
+    // ... other fields
+)
+```
+
+**Logging:**
+- 🪣 Bucket name verification
+- 🔗 Image path logging
+- 🔄 Merge operations
+- ✅ Sync completion
 
 ---
 

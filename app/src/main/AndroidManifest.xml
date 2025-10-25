@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
     
+    <!-- Push Notifications (required for Android 13+) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    
     <!-- Storage permissions for Android 13+ -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     
@@ -46,9 +49,39 @@
         <!-- Main Activity -->
         <activity
             android:name="is.iceveflausnir.skanniapp.MainActivity"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/app_name"
-            android:theme="@style/Theme.MyApplication" />
+            android:theme="@style/Theme.MyApplication"
+            android:launchMode="singleTop">
+            
+            <!-- Deep linking for invoices -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                
+                <!-- skanniapp://invoice/{id} -->
+                <data 
+                    android:scheme="skanniapp"
+                    android:host="invoice"
+                    android:pathPrefix="/" />
+                    
+                <!-- https://skanniapp.is/invoice/{id} -->
+                <data 
+                    android:scheme="https"
+                    android:host="skanniapp.is"
+                    android:pathPrefix="/invoice" />
+            </intent-filter>
+        </activity>
+
+        <!-- Firebase Cloud Messaging Service -->
+        <service
+            android:name="is.iceveflausnir.skanniapp.services.MyFirebaseMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"

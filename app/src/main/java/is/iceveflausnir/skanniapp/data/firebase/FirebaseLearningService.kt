@@ -58,21 +58,21 @@ class FirebaseLearningService(
     suspend fun syncLearningPatterns(): Boolean {
         return try {
             _isOnline.value = true
-            Timber.d("Syncing learning patterns from Firebase...")
+            Timber.d("🔄 Syncing learning patterns from Firebase...")
             val patterns = feedbackManager.downloadLearningPatterns()
             if (patterns != null) {
                 _learningPatterns.value = patterns
                 cachePatterns(patterns)
                 updateLastSyncTime()
-                Timber.i("Learning patterns synced successfully")
+                Timber.i("✅ Learning patterns synced: ${patterns.characterSubstitutions.size} subs, ${patterns.totalKeywords.size} keywords")
                 true
             } else {
-                Timber.w("Failed to download learning patterns")
+                Timber.w("⚠️ Failed to download learning patterns")
                 false
             }
         } catch (e: Exception) {
             _isOnline.value = false
-            Timber.e(e, "Failed to sync learning patterns")
+            Timber.e(e, "❌ Failed to sync learning patterns")
             false
         }
     }
@@ -88,17 +88,18 @@ class FirebaseLearningService(
     ) {
         scope.launch {
             try {
+                Timber.d("🎓 Reporting OCR correction: $correctionType - '$originalText' -> '$correctedText'")
                 when (correctionType) {
                     CorrectionType.TOTAL_AMOUNT -> feedbackManager.reportAmountCorrection(originalText, correctedText)
                     else -> feedbackManager.reportUserCorrection()
                 }
-                Timber.d("OCR correction reported: $correctionType")
+                Timber.d("✅ OCR correction reported: $correctionType")
                 if (_isOnline.value) {
                     delay(2000)
                     syncLearningPatterns()
                 }
             } catch (e: Exception) {
-                Timber.e(e, "Failed to report OCR correction")
+                Timber.e(e, "❌ Failed to report OCR correction")
             }
         }
     }
@@ -129,18 +130,37 @@ class FirebaseLearningService(
     }
 
     fun applyLearningPatterns(ocrText: String): String {
-        val patterns = getCurrentPatterns() ?: return ocrText
-        var improvedText = ocrText
-        patterns.characterSubstitutions.forEach { (k, v) ->
-            improvedText = improvedText.replace(k, v, ignoreCase = true)
+        val patterns = getCurrentPatterns()
+        if (patterns == null) {
+            Timber.d("📚 No learning patterns available")
+            return ocrText
         }
+        
+        var improvedText = ocrText
+        var substitutionsApplied = 0
+        
+        patterns.characterSubstitutions.forEach { (k, v) ->
+            if (improvedText.contains(k, ignoreCase = true)) {
+                improvedText = improvedText.replace(k, v, ignoreCase = true)
+                substitutionsApplied++
+                Timber.d("🔄 Applied substitution: '$k' -> '$v'")
+            }
+        }
+        
+        if (substitutionsApplied > 0) {
+            Timber.i("✨ Applied $substitutionsApplied learning pattern(s) to OCR text")
+        }
+        
         return improvedText
     }
 
     fun getTotalAmountKeywords(): List<String> {
-        return getCurrentPatterns()?.totalKeywords ?: listOf(
+        val patterns = getCurrentPatterns()
+        val keywords = patterns?.totalKeywords ?: listOf(
             "samtals", "alls", "total", "sum", "heildar", "til greiðslu"
         )
+        Timber.d("📋 Using ${keywords.size} total amount keywords: ${keywords.take(3).joinToString(", ")}...")
+        return keywords
     }
 
     fun isLikelyTotalAmount(text: String): Boolean {

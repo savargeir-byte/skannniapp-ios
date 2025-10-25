@@ -27,6 +27,7 @@ class UserFeedbackManager {
         context: String = "icelandic_text"
     ) {
         try {
+            Timber.d("🎓 AI Learning: Reporting character substitution - '$errorText' -> '$correctText'")
             val pattern = findCharacterDifference(errorText, correctText)
             if (pattern != null) {
                 val docRef = learningDataRef.document(METADATA_DOC)
@@ -44,6 +45,7 @@ class UserFeedbackManager {
                                 "examples" to FieldValue.arrayUnion("$errorText->$correctText")
                             )
                         )
+                        Timber.d("📝 Updated existing pattern: ${pattern.first} -> ${pattern.second}")
                     } else {
                         transaction.set(
                             docRef,
@@ -57,13 +59,16 @@ class UserFeedbackManager {
                                 "lastSeen" to FieldValue.serverTimestamp()
                             )
                         )
+                        Timber.d("✨ Created new pattern: ${pattern.first} -> ${pattern.second}")
                     }
                 }.await()
 
-                Timber.d("Character substitution pattern reported: ${pattern.first} -> ${pattern.second}")
+                Timber.i("✅ Character substitution saved to Firebase: ${pattern.first} -> ${pattern.second}")
+            } else {
+                Timber.w("⚠️ No character difference found between '$errorText' and '$correctText'")
             }
         } catch (e: Exception) {
-            Timber.e(e, "Failed to report character substitution")
+            Timber.e(e, "❌ Failed to report character substitution to Firebase")
         }
     }
 
@@ -73,6 +78,7 @@ class UserFeedbackManager {
         totalKeyword: String? = null
     ) {
         try {
+            Timber.d("🎓 AI Learning: Reporting amount correction - OCR: '$ocrText' -> User: '$userCorrectedAmount'")
             val docRef = learningDataRef.document(METADATA_DOC)
                 .collection(AMOUNT_PATTERNS_COLLECTION)
                 .document("total_amount_patterns")
@@ -84,15 +90,18 @@ class UserFeedbackManager {
 
             totalKeyword?.let {
                 updateData["keywords"] = FieldValue.arrayUnion(it.lowercase())
+                Timber.d("📌 Adding keyword: '${it.lowercase()}'")
             }
 
             val numberFormat = extractNumberFormat(userCorrectedAmount)
             if (numberFormat != null) {
                 updateData["numberFormats"] = FieldValue.arrayUnion(numberFormat)
+                Timber.d("🔢 Adding number format: '$numberFormat'")
             }
 
             // Upsert total_amount_patterns (merge to create if missing)
             docRef.set(updateData, SetOptions.merge()).await()
+            Timber.d("📝 Updated total_amount_patterns")
 
             // Also upsert decimal_patterns for number format discovery so downloads will pick it up
             numberFormat?.let { fmt ->
@@ -106,11 +115,12 @@ class UserFeedbackManager {
                     ),
                     SetOptions.merge()
                 ).await()
+                Timber.d("📝 Updated decimal_patterns")
             }
 
-            Timber.d("Amount correction reported: $ocrText -> $userCorrectedAmount")
+            Timber.i("✅ Amount correction saved to Firebase")
         } catch (e: Exception) {
-            Timber.e(e, "Failed to report amount correction")
+            Timber.e(e, "❌ Failed to report amount correction to Firebase")
         }
     }
 
@@ -184,6 +194,7 @@ class UserFeedbackManager {
 
     suspend fun downloadLearningPatterns(): LearningPatterns? {
         return try {
+            Timber.d("📥 Downloading learning patterns from Firebase...")
             val ocrPatternsSnap = learningDataRef.document(METADATA_DOC)
                 .collection(OCR_PATTERNS_COLLECTION)
                 .get()
@@ -215,13 +226,15 @@ class UserFeedbackManager {
                 ?.let { list -> (list as? List<*>)?.mapNotNull { it as? String } }
                 ?: emptyList()
 
+            Timber.i("✅ Downloaded learning patterns: ${charSubs.size} substitutions, ${totalKeywords.size} keywords, ${numberFormats.size} formats")
+
             LearningPatterns(
                 characterSubstitutions = charSubs,
                 totalKeywords = totalKeywords,
                 numberFormats = numberFormats
             )
         } catch (e: Exception) {
-            Timber.e(e, "Failed to download learning patterns")
+            Timber.e(e, "❌ Failed to download learning patterns from Firebase")
             null
         }
     }

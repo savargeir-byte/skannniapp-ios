@@ -128,10 +128,11 @@ object IcelandicInvoiceParser {
         Pattern.compile("isk:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
         
         // ISK með VSK variants (fyrir Sýn, TMC o.fl.)
-        Pattern.compile("samtals\\s+isk\\s+með\\s+vsk:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("samtals\\s+isk\\s+með\\s+vsk\\.?:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("isk\\s+með\\s+vsk:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("samtals.*með.*vsk:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
+        // Leyfa newline eða hvaða whitespace sem er á milli
+        Pattern.compile("samtals\\s+isk\\s+með\\s+vsk[:\\s]*([0-9., ]+)", Pattern.CASE_INSENSITIVE or Pattern.DOTALL),
+        Pattern.compile("samtals\\s+isk\\s+með\\s+vsk\\.?[:\\s]*([0-9., ]+)", Pattern.CASE_INSENSITIVE or Pattern.DOTALL),
+        Pattern.compile("isk\\s+með\\s+vsk[:\\s]*([0-9., ]+)", Pattern.CASE_INSENSITIVE or Pattern.DOTALL),
+        Pattern.compile("samtals.*með.*vsk[:\\s]*([0-9., ]+)", Pattern.CASE_INSENSITIVE or Pattern.DOTALL),
 
         // Credit card patterns
         Pattern.compile("kort:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
@@ -177,22 +178,23 @@ object IcelandicInvoiceParser {
     private val invoiceNumberPatterns = listOf(
         // Common Icelandic variants with improved pattern matching
         // Allow for OCR errors: spaces, missing colons, etc.
-        Pattern.compile("reikningsnúmer[:\\s]*([0-9A-Za-z\\-/]+)", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("reiknings?\\s*n[úu]mer[:\\s]*([0-9A-Za-z\\-/]+)", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("reikningsnr\\.?[:\\s]*([0-9A-Za-z\\-/]+)", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("reikn\\.?\\s*nr\\.?[:\\s]*([0-9A-Za-z\\-/]+)", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("reikningur\\s+nr\\.?[:\\s]*([0-9A-Za-z\\-/]+)", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("kvittun[:\\s#]+([0-9A-Za-z\\-/]+)", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("kvittunar?\\s*n[úu]mer[:\\s]*([0-9A-Za-z\\-/]+)", Pattern.CASE_INSENSITIVE),
+        // EXTENDED: Now supports longer alphanumeric sequences (up to 30 chars)
+        Pattern.compile("reikningsnúmer[:\\s]*([0-9A-Za-zÁÐÉÍÓÚÝÞÆÖáðéíóúýþæö\\-/_.]{3,30})", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("reiknings?\\s*n[úu]mer[:\\s]*([0-9A-Za-zÁÐÉÍÓÚÝÞÆÖáðéíóúýþæö\\-/_.]{3,30})", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("reikningsnr\\.?[:\\s]*([0-9A-Za-zÁÐÉÍÓÚÝÞÆÖáðéíóúýþæö\\-/_.]{3,30})", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("reikn\\.?\\s*nr\\.?[:\\s]*([0-9A-Za-zÁÐÉÍÓÚÝÞÆÖáðéíóúýþæö\\-/_.]{3,30})", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("reikningur\\s+nr\\.?[:\\s]*([0-9A-Za-zÁÐÉÍÓÚÝÞÆÖáðéíóúýþæö\\-/_.]{3,30})", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("kvittun[:\\s#]+([0-9A-Za-zÁÐÉÍÓÚÝÞÆÖáðéíóúýþæö\\-/_.]{3,30})", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("kvittunar?\\s*n[úu]mer[:\\s]*([0-9A-Za-zÁÐÉÍÓÚÝÞÆÖáðéíóúýþæö\\-/_.]{3,30})", Pattern.CASE_INSENSITIVE),
         // Generic fallbacks
-        Pattern.compile("invoice[:\\s#]+([0-9A-Za-z\\-/]+)", Pattern.CASE_INSENSITIVE),
-        Pattern.compile("receipt[:\\s#]+([0-9A-Za-z\\-/]+)", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("invoice[:\\s#]+([0-9A-Za-zÁÐÉÍÓÚÝÞÆÖáðéíóúýþæö\\-/_.]{3,30})", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("receipt[:\\s#]+([0-9A-Za-zÁÐÉÍÓÚÝÞÆÖáðéíóúýþæö\\-/_.]{3,30})", Pattern.CASE_INSENSITIVE),
         // Standalone "Nr:" patterns (be careful with these - low priority)
-        Pattern.compile("\\bnr[:\\.\\s]+([0-9A-Za-z\\-/]{4,})", Pattern.CASE_INSENSITIVE),
-        // Patterns for common receipt formats: "000123", "R-12345", "INV-001"
-        Pattern.compile("\\b([A-Z]{2,4}[\\-/]?[0-9]{4,})\\b", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("\\bnr[:\\.\\s]+([0-9A-Za-zÁÐÉÍÓÚÝÞÆÖáðéíóúýþæö\\-/_.]{4,30})", Pattern.CASE_INSENSITIVE),
+        // Patterns for common receipt formats: "AP25079340", "R-12345", "INV-001-2024"
+        Pattern.compile("\\b([A-ZÁÐÉÍÓÚÝÞÆÖa-záðéíóúýþæö]{2,6}[\\-/]?[0-9]{4,}[A-Za-z0-9\\-/]*)\\b", Pattern.CASE_INSENSITIVE),
         // Pure numeric invoices (must be 5+ digits to avoid false positives)
-        Pattern.compile("(?:^|\\n)([0-9]{5,8})(?:\\s|$)", Pattern.CASE_INSENSITIVE)
+        Pattern.compile("(?:^|\\n)([0-9]{5,12})(?:\\s|$)", Pattern.CASE_INSENSITIVE)
     )
 
     // Subtotal (net, án VSK) patterns to help compute VAT correctly when present
@@ -212,6 +214,7 @@ object IcelandicInvoiceParser {
         val invoiceNumber: String?,
         val date: String?,
         val items: List<String>,
+        val itemsSummary: String = "",  // Ný samantekt af vörum
         val confidence: Float,
         val vat24: Double = 0.0,  // VSK 24%
         val vat11: Double = 0.0   // VSK 11%
@@ -271,6 +274,9 @@ object IcelandicInvoiceParser {
         Log.d(TAG, "Items found: ${items.size}")
         if (items.isNotEmpty()) confidence += 0.1f
         
+        // Create items summary
+        val itemsSummary = createItemsSummary(items)
+        
         Log.d(TAG, "Final confidence: $confidence")
         
         // Report successful parse to learning system
@@ -289,6 +295,7 @@ object IcelandicInvoiceParser {
             invoiceNumber = invoiceNumber,
             date = date,
             items = items,
+            itemsSummary = itemsSummary,
             confidence = confidence,
             vat24 = vat24,
             vat11 = vat11
@@ -456,19 +463,20 @@ object IcelandicInvoiceParser {
         
         // ADDITIONAL LOGIC: Look for standalone amounts on lines (common in Icelandic receipts)
         Log.d(TAG, "🔍 Looking for standalone amounts in text lines...")
-        val textLines = text.split("\\n").map { it.trim() }
+        val textLines = text.split("\n").map { it.trim() }
         for ((lineIndex, line) in textLines.withIndex()) {
             Log.v(TAG, "   Line $lineIndex: '$line'")
+            Log.d(TAG, "   Line bytes: ${line.toByteArray().joinToString(",") { it.toString() }}")
             
-            // Look for lines that are likely total amounts
-            if (line.matches(Regex("^\\s*[0-9]{1,3}\\.[0-9]{3}\\s*$")) || 
-                line.matches(Regex("^\\s*[0-9]{1,2},[0-9]{3}\\s*$")) ||
-                line.matches(Regex("^\\s*[0-9]{4,6}\\s*$"))) {
+            // Look for lines that are likely total amounts - expanded pattern to catch 242.581,00
+            if (line.matches(Regex("^\\s*[0-9]{1,3}\\.[0-9]{3}(,[0-9]{2})?\\s*$")) || 
+                line.matches(Regex("^\\s*[0-9]{1,3},[0-9]{3}(,[0-9]{2})?\\s*$")) ||
+                line.matches(Regex("^\\s*[0-9]{4,6}(,[0-9]{2})?\\s*$"))) {
                 
                 Log.d(TAG, "   Line $lineIndex looks like amount: '$line'")
                 
-                // Check if this line is near "Samtals" or similar
-                val contextLines = (maxOf(0, lineIndex-2)..minOf(textLines.size-1, lineIndex+2))
+                // Check if this line is near "Samtals" or similar (check AFTER this line too!)
+                val contextLines = (maxOf(0, lineIndex-2)..minOf(textLines.size-1, lineIndex+3))
                 val contextText = contextLines.map { i -> "$i:${textLines[i]}" }.joinToString(" | ")
                 Log.d(TAG, "   Context: $contextText")
                 
@@ -486,7 +494,8 @@ object IcelandicInvoiceParser {
                     val contextLine = textLines[i].lowercase()
                     totalKeywords.any { keyword -> 
                         contextLine.contains(keyword.lowercase())
-                    }
+                    } || contextLine.contains("samtals") || contextLine.contains("total") || 
+                       contextLine.contains("með vsk") || contextLine.contains("isk")
                 }
                 
                 Log.d(TAG, "   Has total context: $hasContext")
@@ -495,8 +504,13 @@ object IcelandicInvoiceParser {
                     val parsed = parseIcelandicNumber(line)
                     if (parsed != null && parsed > 0) {
                         Log.d(TAG, "   ✅ Standalone amount: '$line' -> $parsed kr")
-                        // Contextual standalone totals get medium weight
-                        amounts.add(FoundAmount(parsed, line, 2, "standalone_with_context"))
+                        // Contextual standalone totals get HIGH weight if near "Samtals ISK með VSK"
+                        val weight = if (contextLines.any { i -> 
+                            val ctx = textLines[i].lowercase()
+                            (ctx.contains("samtals") && ctx.contains("isk") && ctx.contains("með")) ||
+                            (ctx.contains("samtals") && ctx.contains("vsk"))
+                        }) 4 else 2
+                        amounts.add(FoundAmount(parsed, line, weight, "standalone_with_context_w$weight"))
                     } else {
                         Log.d(TAG, "   ❌ Failed to parse standalone amount: '$line'")
                     }
@@ -647,7 +661,8 @@ object IcelandicInvoiceParser {
         var totalVat = 0.0
         
         // First check if there's a "Sum VAT" or "Samtals VSK" line - if so, prefer that over summing
-        val sumVatPattern = Pattern.compile("sum\\s*vat\\s*:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE)
+        // Support variations like "Sum# VAT", "Sum VAT", "SumVAT"
+        val sumVatPattern = Pattern.compile("sum[#\\s]*vat\\s*:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE)
         val sumVskPattern = Pattern.compile("samtals\\s*vsk\\s*:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE)
         
         sumVatPattern.matcher(text).let { m ->
@@ -737,6 +752,66 @@ object IcelandicInvoiceParser {
                             Log.d(TAG, "  ✅ Found 11% VAT: $parsed kr from line: '$fullLine'")
                             vat11 = parsed
                             break
+                        }
+                    }
+                }
+            }
+            
+            // NEW: If not found with inline patterns, try table format (percentage on one line, amount on next)
+            if (vat24 == 0.0 || vat11 == 0.0) {
+                Log.d(TAG, "💰 Trying table format (percentage on separate line)...")
+                val lines = text.split("\n").map { it.trim() }
+                
+                for (i in 0 until lines.size - 1) {
+                    val line = lines[i]
+                    val nextLine = lines.getOrNull(i + 1) ?: ""
+                    val next2Line = lines.getOrNull(i + 2) ?: ""
+                    
+                    // Check if current line contains "11%" (like "B 11%" or just "11%")
+                    if (vat11 == 0.0 && line.contains("11%", ignoreCase = true)) {
+                        val prevLine = lines.getOrNull(i - 1) ?: ""
+                        val prev2Line = lines.getOrNull(i - 2) ?: ""
+                        
+                        // Try next line first
+                        var amount = parseIcelandicNumber(nextLine)
+                        // If next line is just a letter or invalid, try line after
+                        if (amount == null || amount == 0.0) {
+                            amount = parseIcelandicNumber(next2Line)
+                        }
+                        // If still nothing, try PREVIOUS lines (some receipts have amount above %)
+                        if (amount == null || amount == 0.0) {
+                            amount = parseIcelandicNumber(prevLine)
+                        }
+                        if (amount == null || amount == 0.0) {
+                            amount = parseIcelandicNumber(prev2Line)
+                        }
+                        if (amount != null && amount > 0 && amount < 100000) { // Sanity check
+                            vat11 = amount
+                            Log.d(TAG, "  ✅ Found 11% VAT in table format: $vat11 kr (line $i: '$line')")
+                        }
+                    }
+                    
+                    // Check if current line contains "24%" (like "A 24%" or "A 2%" OCR error)
+                    if (vat24 == 0.0 && (line.contains("24%", ignoreCase = true) || line.matches(Regex(".*[A-Z]\\s*2%.*")))) {
+                        val prevLine = lines.getOrNull(i - 1) ?: ""
+                        val prev2Line = lines.getOrNull(i - 2) ?: ""
+                        
+                        // Try next line first
+                        var amount = parseIcelandicNumber(nextLine)
+                        // If next line is just a letter or invalid, try line after
+                        if (amount == null || amount == 0.0) {
+                            amount = parseIcelandicNumber(next2Line)
+                        }
+                        // If still nothing, try PREVIOUS lines (some receipts have amount above %)
+                        if (amount == null || amount == 0.0) {
+                            amount = parseIcelandicNumber(prevLine)
+                        }
+                        if (amount == null || amount == 0.0) {
+                            amount = parseIcelandicNumber(prev2Line)
+                        }
+                        if (amount != null && amount > 0 && amount < 100000) { // Sanity check
+                            vat24 = amount
+                            Log.d(TAG, "  ✅ Found 24% VAT in table format: $vat24 kr (line $i: '$line')")
                         }
                     }
                 }
@@ -891,7 +966,7 @@ object IcelandicInvoiceParser {
         
         // If no pattern matched, try to find any numeric sequence near invoice-related keywords
         val fallbackPattern = Pattern.compile(
-            "(?:reikn|kvitt|invoice|receipt)[^0-9]{0,15}([0-9A-Za-z\\-/]{3,20})",
+            "(?:reikn|kvitt|invoice|receipt|nóta|n[úu]mer)[^0-9A-Za-z]{0,15}([0-9A-Za-zÁÐÉÍÓÚÝÞÆÖáðéíóúýþæö\\-/_.]{3,30})",
             Pattern.CASE_INSENSITIVE
         )
         val fallbackMatcher = fallbackPattern.matcher(text)
@@ -903,23 +978,66 @@ object IcelandicInvoiceParser {
             }
         }
         
+        // 🔥 NEW: Try to find Firebase document ID format (20-char alphanumeric)
+        // These often appear WITHOUT prefix like "Nóta:" or "Nr:"
+        // Examples: KLUaEI1zsjf0RLT0Q1on, n84kXMt4yWX8lMj9wVfi
+        val firebaseIdPattern = Pattern.compile(
+            "\\b([a-zA-Z0-9]{20})\\b"  // Exactly 20 alphanumeric chars
+        )
+        val firebaseIdMatcher = firebaseIdPattern.matcher(text)
+        if (firebaseIdMatcher.find()) {
+            val number = firebaseIdMatcher.group(1)?.trim()
+            if (number != null && isValidInvoiceNumber(number)) {
+                Log.d(TAG, "Found Firebase document ID as invoice number: '$number'")
+                return number
+            }
+        }
+        
+        // 🔥 NEW: Also try longer alphanumeric strings (15-25 chars)
+        // Some receipts use longer IDs
+        val longAlphanumericPattern = Pattern.compile(
+            "\\b([a-zA-Z0-9]{15,25})\\b"
+        )
+        val longMatcher = longAlphanumericPattern.matcher(text)
+        if (longMatcher.find()) {
+            val number = longMatcher.group(1)?.trim()
+            if (number != null && isValidInvoiceNumber(number)) {
+                Log.d(TAG, "Found long alphanumeric string as invoice number: '$number'")
+                return number
+            }
+        }
+        
         return null
     }
     
     /**
      * Validate if a string looks like a valid invoice number
      * Rules:
-     * - Length between 3 and 25 characters
-     * - Contains at least one digit
+     * - Length between 3 and 30 characters (expanded to support longer alphanumeric codes)
+     * - Contains at least one digit OR at least one letter (for Firebase IDs)
      * - Not just a date (avoid false positives)
      * - Not a price (avoid matching amounts)
+     * - Special handling for 20-char Firebase document IDs
      */
     private fun isValidInvoiceNumber(number: String): Boolean {
-        // Length check (expanded from 20 to 25 for longer invoice numbers)
-        if (number.length < 3 || number.length > 25) return false
+        // Length check (3-30 chars)
+        if (number.length < 3 || number.length > 30) return false
         
-        // Must contain at least one digit
-        if (!number.any { it.isDigit() }) return false
+        // 🔥 SPECIAL CASE: Firebase document IDs (exactly 20 alphanumeric chars)
+        // These are ALWAYS valid if they contain mix of letters and numbers
+        if (number.length == 20 && number.matches(Regex("[a-zA-Z0-9]{20}"))) {
+            val hasLetters = number.any { it.isLetter() }
+            val hasDigits = number.any { it.isDigit() }
+            if (hasLetters && hasDigits) {
+                Log.d(TAG, "✅ Validated as Firebase document ID (20 chars, alphanumeric)")
+                return true
+            }
+        }
+        
+        // Must contain at least one digit OR at least one letter
+        val hasDigit = number.any { it.isDigit() }
+        val hasLetter = number.any { it.isLetter() }
+        if (!hasDigit && !hasLetter) return false
         
         // Exclude dates (e.g., "24.10.2024", "24/10/24")
         if (number.matches(Regex("\\d{1,2}[./\\-]\\d{1,2}[./\\-]\\d{2,4}"))) return false
@@ -932,9 +1050,13 @@ object IcelandicInvoiceParser {
         
         // Exclude very common false positives
         val cleaned = number.uppercase()
-        if (cleaned in listOf("24%", "11%", "VAT", "VSK", "KR")) return false
+        if (cleaned in listOf("24%", "11%", "VAT", "VSK", "KR", "INA", "STARTS")) return false
+        
+        // Exclude pure numeric strings that are too short (likely item counts or prices)
+        if (number.matches(Regex("^\\d+$")) && number.length < 5) return false
         
         // Valid invoice number
+        Log.d(TAG, "✅ Validated invoice number: '$number' (length: ${number.length})")
         return true
     }
     
@@ -1007,18 +1129,93 @@ object IcelandicInvoiceParser {
     }
     
     private fun findItems(text: String): List<String> {
+        Log.d(TAG, "🛒 Finding items from OCR text...")
         val items = mutableListOf<String>()
-        val lines = text.split("\\n").map { it.trim() }
+        val lines = text.split(Regex("\\r?\\n")).map { it.trim() }
+        
+        var inItemSection = false
+        var itemCount = 0
         
         for (line in lines) {
-            // Look for lines that might be items (have a price pattern)
-            if (line.matches(Regex(".*\\d+[.,]?\\d*\\s*kr?.*", RegexOption.IGNORE_CASE)) &&
-                !line.matches(Regex(".*(samtals|alls|total|heildar|upphæð).*", RegexOption.IGNORE_CASE)) &&
-                line.length > 5 && line.length < 100) {
-                items.add(line)
+            // Skip empty lines
+            if (line.isBlank()) continue
+            
+            // Detect start of item section (after header, before total)
+            if (line.matches(Regex(".*(vara|vörur|item|lýsing|description|prís|price).*", RegexOption.IGNORE_CASE))) {
+                inItemSection = true
+                continue
+            }
+            
+            // Stop at totals section
+            if (line.matches(Regex(".*(samtals|alls|total|heildar|upphæð|til greiðslu|vsk|subtotal).*", RegexOption.IGNORE_CASE))) {
+                inItemSection = false
+                continue
+            }
+            
+            // Look for lines that might be items
+            // Pattern: text followed by number (price/quantity)
+            if (inItemSection || line.matches(Regex(".*\\d+[.,]\\d+\\s*(kr|isk)?.*", RegexOption.IGNORE_CASE))) {
+                // Filter out lines that are clearly not items
+                if (line.length < 5 || line.length > 150) continue
+                if (line.matches(Regex("^\\d+$"))) continue  // Just numbers
+                if (line.matches(Regex("^[.\\-_=]+$"))) continue  // Just separators
+                
+                // Extract item name and price if possible
+                val cleanedLine = line
+                    .replace(Regex("\\s{2,}"), " ")  // Multiple spaces to one
+                    .trim()
+                
+                items.add(cleanedLine)
+                itemCount++
+                
+                if (itemCount >= 20) break  // Limit to 20 items
             }
         }
         
-        return items.take(10) // Limit to 10 items to avoid too much data
+        Log.d(TAG, "🛍️ Found ${items.size} items")
+        if (items.isNotEmpty()) {
+            Log.d(TAG, "📋 Sample items:")
+            items.take(3).forEach { Log.d(TAG, "  - $it") }
+        }
+        
+        return items
+    }
+    
+    /**
+     * Create a short summary of purchased items
+     */
+    private fun createItemsSummary(items: List<String>): String {
+        if (items.isEmpty()) return ""
+        
+        val summary = StringBuilder()
+        val itemNames = items.mapNotNull { line ->
+            // Try to extract just the item name (before price)
+            val cleaned = line
+                .replace(Regex("\\d+[.,]\\d+\\s*(kr|isk)?.*$", RegexOption.IGNORE_CASE), "")  // Remove price
+                .replace(Regex("\\s*x?\\s*\\d+\\s*stk.*$", RegexOption.IGNORE_CASE), "")  // Remove quantity
+                .trim()
+            
+            if (cleaned.length > 2 && cleaned.length < 80) cleaned else null
+        }
+        
+        when {
+            itemNames.size <= 3 -> {
+                // Few items - list them all
+                summary.append(itemNames.joinToString(", "))
+            }
+            itemNames.size <= 10 -> {
+                // Moderate amount - list first few
+                summary.append(itemNames.take(5).joinToString(", "))
+                summary.append(" og ${itemNames.size - 5} vörur til viðbótar")
+            }
+            else -> {
+                // Many items - just show count and first few categories
+                summary.append(itemNames.take(3).joinToString(", "))
+                summary.append(" o.fl. (${itemNames.size} vörur)")
+            }
+        }
+        
+        Log.d(TAG, "📝 Items summary: $summary")
+        return summary.toString()
     }
 }

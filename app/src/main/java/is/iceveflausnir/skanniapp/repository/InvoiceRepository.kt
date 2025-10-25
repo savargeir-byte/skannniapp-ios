@@ -3,7 +3,9 @@ package `is`.iceveflausnir.skanniapp.repository
 import android.content.Context
 import android.util.Log
 import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
 import com.google.firebase.storage.FirebaseStorage
 import `is`.iceveflausnir.skanniapp.database.AppDatabase
 import `is`.iceveflausnir.skanniapp.database.dao.InvoiceDao
@@ -12,7 +14,10 @@ import `is`.iceveflausnir.skanniapp.database.entities.LocalInvoice
 import `is`.iceveflausnir.skanniapp.database.entities.SyncOperation
 import `is`.iceveflausnir.skanniapp.database.entities.SyncQueue
 import `is`.iceveflausnir.skanniapp.utils.NetworkMonitor
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
 import java.util.*
@@ -181,6 +186,7 @@ class InvoiceRepository(
                 "invoiceNumber" to (invoice.invoiceNumber ?: ""),
                 "category" to (invoice.category ?: ""),
                 "notes" to (invoice.notes ?: ""),
+                "itemsSummary" to (invoice.itemsSummary ?: ""),
                 "imageUrl" to imageUrl,
                 "originalImageUrl" to imageUrl,  // Dashboard uses this
                 "imagePath" to imageUrl,  // Legacy field
@@ -233,22 +239,38 @@ class InvoiceRepository(
     }
     
     /**
-     * Upload image to Firebase Storage with correct path: users/{userId}/invoices/{invoiceId}/original.jpg
+     * Upload image to Firebase Storage matching Firestore structure.
+     * Path: users/{userId}/invoices/{filename}.jpg (matches Firestore collection structure)
+     * Returns: gs://bucket/users/{userId}/invoices/{filename}.jpg
      */
-    private suspend fun uploadImageToStorage(userId: String, invoiceId: String, localPath: String): String {
+    private suspend fun uploadImageToStorage(userId: String, @Suppress("UNUSED_PARAMETER") invoiceId: String, localPath: String): String {
+        // Generate unique filename
+        val filename = "${UUID.randomUUID()}.jpg"
+
+        // Create Storage reference: users/{userId}/invoices/{filename}.jpg (matches Firestore structure)
         val storageRef = storage.reference
-            .child("$STORAGE_PATH/$userId/invoices/$invoiceId/original.jpg")
-        
+            .child("users")
+            .child(userId)
+            .child("invoices")
+            .child(filename)
+
+        Log.d(TAG, "📤 Uploading to path: ${storageRef.path}")
+
         val file = java.io.File(localPath)
-        val uploadTask = storageRef.putFile(android.net.Uri.fromFile(file)).await()
+        storageRef.putFile(android.net.Uri.fromFile(file)).await()
+
+        // CRITICAL: Build gs:// URL to match Firestore structure
+        // Format: gs://{bucket}/users/{userId}/invoices/{filename}
+        val bucketName = storage.reference.bucket
+        Log.d(TAG, "🪣 Bucket name: $bucketName")
         
-        val downloadUrl = storageRef.downloadUrl.await().toString()
-        Log.d(TAG, "✅ Image uploaded to: users/$userId/invoices/$invoiceId/original.jpg")
-        
-        return downloadUrl
-    }
-    
-    /**
+        val imagePath = "gs://$bucketName/users/$userId/invoices/$filename"
+
+        Log.d(TAG, "✅ Image uploaded successfully")
+        Log.d(TAG, "🔗 Image path: $imagePath")
+
+        return imagePath
+    }    /**
      * Queue invoice for sync.
      */
     private suspend fun queueForSync(
@@ -377,4 +399,107 @@ class InvoiceRepository(
     fun isOnline(): Flow<Boolean> {
         return networkMonitor.isOnline
     }
+
+    /**
+     * Observe invoices from Firestore in real-time.
+     */
+    fun observeInvoicesFromFirestore(userId: String): Flow<List<LocalInvoice>> = callbackFlow {
+        Log.d(TAG, "📡 Starting real-time Firestore listener for user: $userId")
+        
+        val listener = firestore
+            .collection(COLLECTION_USERS)
+            .document(userId)
+            .collection(SUBCOLLECTION_INVOICES)
+            .orderBy("date", Query.Direction.DESCENDING)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.e(TAG, "❌ Firestore listener error", error)
+                    close(error)
+                    return@addSnapshotListener
+                }
+                
+                val invoices = snapshot?.documents?.mapNotNull { doc ->
+                    try {
+                        LocalInvoice(
+                            id = doc.id,
+                            vendorName = doc.getString("vendorName") ?: "",
+                            date = (doc.get("date") as? Timestamp)?.toDate() ?: Date(),
+                            amount = doc.getDouble("amount") ?: 0.0,
+                            vat = doc.getDouble("vat") ?: 0.0,
+                            vat24 = doc.getDouble("vat24") ?: 0.0,
+                            vat11 = doc.getDouble("vat11") ?: 0.0,
+                            totalAmount = doc.getDouble("totalAmount") ?: 0.0,
+                            invoiceNumber = doc.getString("invoiceNumber"),
+                            category = doc.getString("category"),
+                            notes = doc.getString("notes"),
+                            itemsSummary = doc.getString("itemsSummary"),
+                            imageUri = doc.getString("imageUri") ?: doc.getString("imagePath") ?: "",
+                            imageLocalPath = doc.getString("imageLocalPath"),
+                            ocrStatus = doc.getString("ocrStatus"),
+                            ocrError = doc.getString("ocrError"),
+                            imageHash = doc.getString("imageHash"),
+                            metadataHash = doc.getString("metadataHash"),
+                            synced = true, // From Firestore = already synced
+                            syncAttempts = 0,
+                            lastSyncAttempt = null,
+                            syncError = null,
+                            createdAt = (doc.get("createdAt") as? Timestamp)?.toDate() ?: Date(),
+                            updatedAt = (doc.get("updatedAt") as? Timestamp)?.toDate() ?: Date(),
+                            userId = userId
+                        )
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Error parsing invoice doc: ${doc.id}", e)
+                        null
+                    }
+                } ?: emptyList()
+                
+                Log.d(TAG, "📊 Received ${invoices.size} invoices from Firestore")
+                trySend(invoices)
+            }
+        
+        awaitClose { 
+            Log.d(TAG, "🔌 Closing Firestore listener")
+            listener.remove() 
+        }
+    }
+
+    /**
+     * Observe all invoices (merged from local Room + Firestore real-time).
+     */
+    fun observeAllInvoices(userId: String): Flow<List<LocalInvoice>> {
+        return combine(
+            invoiceDao.getAllByUser(userId),
+            observeInvoicesFromFirestore(userId)
+        ) { localInvoices, remoteInvoices ->
+            Log.d(TAG, "🔄 Merging local (${localInvoices.size}) + remote (${remoteInvoices.size})")
+            
+            // Create map of remote invoices by ID
+            val remoteMap = remoteInvoices.associateBy { it.id }
+            
+            // Get local unsynced invoices
+            val localUnsyncedMap = localInvoices
+                .filter { !it.synced }
+                .associateBy { it.id }
+            
+            // Merge: Remote wins for conflicts, keep local-only unsynced
+            val mergedMap = mutableMapOf<String, LocalInvoice>()
+            
+            // Add all remote (they are source of truth for synced data)
+            mergedMap.putAll(remoteMap)
+            
+            // Add local unsynced that aren't in remote
+            localUnsyncedMap.forEach { (id, invoice) ->
+                if (!mergedMap.containsKey(id)) {
+                    mergedMap[id] = invoice
+                }
+            }
+            
+            val result = mergedMap.values
+                .sortedByDescending { it.date }
+            
+            Log.d(TAG, "✅ Merged result: ${result.size} invoices")
+            result
+        }
+    }
 }
+

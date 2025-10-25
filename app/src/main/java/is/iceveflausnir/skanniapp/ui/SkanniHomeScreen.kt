@@ -25,7 +25,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import `is`.iceveflausnir.skanniapp.R
+import `is`.iceveflausnir.skanniapp.ui.notifications.NotificationViewModel
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -44,10 +46,14 @@ fun SkanniHomeScreen(
     onExportJson: () -> Unit = {},
     // Auto scan trigger
     autoStartScan: Boolean = false,
-    processingActive: Boolean = false
+    processingActive: Boolean = false,
+    notificationViewModel: NotificationViewModel = viewModel()
 ) {
     // Settings menu state
     var showSettingsMenu by remember { mutableStateOf(false) }
+    
+    // Unread notification count
+    val unreadCount by notificationViewModel.unreadCount.collectAsState()
     var showFloatingMenu by remember { mutableStateOf(false) }
     
     // Background processing state (driven by MainActivity)
@@ -168,20 +174,39 @@ fun SkanniHomeScreen(
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Notification icon
-                IconButton(
-                    onClick = onNotifications,
-                    modifier = Modifier
-                        .background(
-                            Color.White.copy(alpha = 0.2f),
-                            RoundedCornerShape(12.dp)
+                // Notification icon with badge
+                Box {
+                    IconButton(
+                        onClick = onNotifications,
+                        modifier = Modifier
+                            .background(
+                                Color.White.copy(alpha = 0.2f),
+                                RoundedCornerShape(12.dp)
+                            )
+                    ) {
+                        Icon(
+                            Icons.Default.Notifications,
+                            contentDescription = "Tilkynningar",
+                            tint = Color.White
                         )
-                ) {
-                    Icon(
-                        Icons.Default.Notifications,
-                        contentDescription = "Tilkynningar",
-                        tint = Color.White
-                    )
+                    }
+                    
+                    // Badge fyrir unread count
+                    if (unreadCount > 0) {
+                        Badge(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 4.dp, end = 4.dp)
+                        ) {
+                            Text(
+                                text = if (unreadCount > 9) "9+" else unreadCount.toString(),
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp
+                            )
+                        }
+                    }
                 }
                 
                 // Settings menu icon
@@ -476,61 +501,6 @@ fun SkanniHomeScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                             }
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp)) // Minna space
-
-            // Excel export button with animation
-            AnimatedVisibility(
-                visible = showExportActions,
-                enter = slideInVertically(
-                    initialOffsetY = { 300 },
-                    animationSpec = tween(600, delayMillis = 500, easing = FastOutSlowInEasing)
-                ) + fadeIn(animationSpec = tween(600, delayMillis = 500))
-            ) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = Color.White.copy(alpha = 0.95f)
-                    ),
-                    shape = RoundedCornerShape(16.dp),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp)
-                    ) {
-                        Text(
-                            "� Yfirlit reikninga",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF2E7D32),
-                            modifier = Modifier.padding(bottom = 12.dp)
-                        )
-                        
-                        OutlinedButton(
-                            onClick = onOverview,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = Color(0xFF2E7D32)
-                            ),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.Assessment,
-                                contentDescription = null,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                "Sjá yfirlit", 
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium
-                            )
                         }
                     }
                 }

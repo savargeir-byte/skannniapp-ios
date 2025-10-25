@@ -1,8 +1,10 @@
 package `is`.iceveflausnir.skanniapp
 
 import android.os.Bundle
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -14,8 +16,11 @@ import androidx.compose.ui.Modifier
 import android.widget.Toast
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import java.time.LocalDate
 import java.time.YearMonth
+import com.google.firebase.messaging.FirebaseMessaging
+import com.google.firebase.firestore.FirebaseFirestore
 
 import `is`.iceveflausnir.skanniapp.BuildConfig
 import `is`.iceveflausnir.skanniapp.ui.theme.SkanniAppTheme
@@ -56,6 +61,22 @@ class MainActivity : ComponentActivity() {
     val invoiceStore by lazy { InvoiceStore(this) }
     val firebaseData by lazy { FirebaseDataService() }
     val invoiceRepository by lazy { `is`.iceveflausnir.skanniapp.repository.InvoiceRepository(this) }
+    
+    companion object {
+        private const val TAG = "MainActivity"
+    }
+    
+    // Request notification permission for Android 13+
+    private val requestPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            Log.d(TAG, "✅ Notification permission granted")
+            getFcmToken()
+        } else {
+            Log.w(TAG, "⚠️ Notification permission denied")
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,16 +85,120 @@ class MainActivity : ComponentActivity() {
                 AppRoot()
             }
         }
+        
+        // Request notification permission and get FCM token
+        requestNotificationPermission()
+        
         // Initialize OCR learning service for parser
         try {
             val learningService = FirebaseLearningService(this, UserFeedbackManager())
             IcelandicInvoiceParser.initializeLearningService(learningService)
-        } catch (_: Exception) {}
+            Log.d(TAG, "✅ AI Learning Service initialized successfully")
+        } catch (e: Exception) {
+            Log.e(TAG, "❌ Failed to initialize AI Learning Service", e)
+        }
         
         // Initialize background sync for offline mode
         try {
             `is`.iceveflausnir.skanniapp.workers.SyncWorker.schedulePeriodicSync(this)
         } catch (_: Exception) {}
+        
+        // Handle deep link from intent
+        handleDeepLink(intent)
+    }
+    
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleDeepLink(intent)
+    }
+    
+    /**
+     * Handle deep link to specific invoice
+     */
+    private fun handleDeepLink(intent: Intent?) {
+        intent?.data?.let { uri ->
+            Log.d(TAG, "🔗 Deep link received: $uri")
+            
+            // skanniapp://invoice/{id} or https://skanniapp.is/invoice/{id}
+            if (uri.pathSegments.isNotEmpty() && uri.pathSegments[0] == "invoice") {
+                val invoiceId = uri.pathSegments.getOrNull(1)
+                if (invoiceId != null) {
+                    Log.d(TAG, "📄 Opening invoice: $invoiceId")
+                    // TODO: Navigate to invoice detail screen
+                    // For now, just log it - will be handled when we integrate InvoiceViewModel
+                } else {
+                    Log.w(TAG, "⚠️ Deep link missing invoice ID")
+                }
+            }
+        }
+    }
+    
+    /**
+     * Request notification permission (Android 13+)
+     */
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Log.d(TAG, "📱 Requesting notification permission (Android 13+)")
+            requestPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            // For older Android versions, permission is granted by default
+            Log.d(TAG, "📱 Notification permission granted by default (Android < 13)")
+            getFcmToken()
+        }
+    }
+    
+    /**
+     * Get FCM token and save to Firestore
+     */
+    private fun getFcmToken() {
+        FirebaseMessaging.getInstance().token
+            .addOnCompleteListener { task ->
+                if (task.isSuccessful) {
+                    val token = task.result
+                    Log.d(TAG, "🔑 FCM Token obtained")
+                    saveFcmTokenToFirestore(token)
+                } else {
+                    Log.e(TAG, "❌ Failed to get FCM token: ${task.exception}")
+                }
+            }
+    }
+    
+    /**
+     * Save FCM token to Firestore user document
+     */
+    private fun saveFcmTokenToFirestore(token: String) {
+        val userId = FirebaseAuth.getInstance().currentUser?.uid
+        
+        if (userId == null) {
+            Log.w(TAG, "⚠️ Cannot save FCM token - user not authenticated")
+            return
+        }
+        
+        Log.d(TAG, "💾 Saving FCM token to Firestore for user: $userId")
+        
+        FirebaseFirestore.getInstance()
+            .collection("users")
+            .document(userId)
+            .update("fcmToken", token)
+            .addOnSuccessListener {
+                Log.d(TAG, "✅ FCM token saved to Firestore")
+            }
+            .addOnFailureListener { e ->
+                Log.w(TAG, "⚠️ Update failed, trying merge: ${e.message}")
+                
+                // If update fails, try to set with merge
+                FirebaseFirestore.getInstance()
+                    .collection("users")
+                    .document(userId)
+                    .set(mapOf("fcmToken" to token), com.google.firebase.firestore.SetOptions.merge())
+                    .addOnSuccessListener {
+                        Log.d(TAG, "✅ FCM token saved (merged)")
+                    }
+                    .addOnFailureListener { e2 ->
+                        Log.e(TAG, "❌ Error saving FCM token: ${e2.message}")
+                    }
+            }
     }
 }
 
@@ -248,6 +373,7 @@ fun AppRoot() {
                                         invoiceNumber = parsed.invoiceNumber,
                                         category = null,
                                         notes = null,
+                                        itemsSummary = parsed.itemsSummary.takeIf { it.isNotEmpty() },
                                         imageUri = imageUri?.toString() ?: "",
                                         imageLocalPath = imageUri?.path,
                                         imageHash = imageHash,
