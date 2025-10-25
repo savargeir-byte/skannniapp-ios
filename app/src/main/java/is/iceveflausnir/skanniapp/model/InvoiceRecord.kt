@@ -13,6 +13,7 @@ data class InvoiceRecord(
     val invoiceNumber: String? = null,
     val categoryId: String? = null,  // Smart categorization (name)
     val description: String? = null,
+    val itemsSummary: String? = null,  // Short summary of purchased items (v1.0.42)
     val ocrText: String? = null,     // Full OCR text for ML analysis
     val isManuallyClassified: Boolean = false,  // User manually changed category
     val classificationConfidence: Double = 0.0,  // ML confidence score

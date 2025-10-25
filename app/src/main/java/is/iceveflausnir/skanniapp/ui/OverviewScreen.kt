@@ -545,6 +545,29 @@ private fun InvoiceItem(
                 style = MaterialTheme.typography.bodySmall,
                 color = Color(0xFF2E7D32).copy(alpha = 0.7f)
             )
+            
+            // Display items summary if available
+            if (!invoice.itemsSummary.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Start
+                ) {
+                    Icon(
+                        Icons.Default.ShoppingCart,
+                        contentDescription = "Vörur",
+                        modifier = Modifier.size(14.dp),
+                        tint = Color(0xFF2E7D32).copy(alpha = 0.6f)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        invoice.itemsSummary!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF2E7D32).copy(alpha = 0.6f),
+                        maxLines = 1
+                    )
+                }
+            }
         }
     }
 }
@@ -594,6 +617,48 @@ private fun ExpandedInvoiceDialog(
                 DetailRow("Dagsetning:", invoice.date)
                 // Amount
                 DetailRow("Upphæð:", "${"%.0f".format(invoice.amount)} kr")
+                
+                // Items summary if available
+                if (!invoice.itemsSummary.isNullOrBlank()) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        thickness = 1.dp,
+                        color = Color(0xFF2E7D32).copy(alpha = 0.2f)
+                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.ShoppingCart,
+                                contentDescription = "Vörur",
+                                modifier = Modifier.size(18.dp),
+                                tint = Color(0xFF2E7D32)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                "Vörur:",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF2E7D32)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            invoice.itemsSummary!!,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFF2E7D32).copy(alpha = 0.8f),
+                            modifier = Modifier.padding(start = 26.dp)
+                        )
+                    }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        thickness = 1.dp,
+                        color = Color(0xFF2E7D32).copy(alpha = 0.2f)
+                    )
+                }
                 
                 // VAT with breakdown if available
                 if (invoice.vat24 > 0 || invoice.vat11 > 0) {

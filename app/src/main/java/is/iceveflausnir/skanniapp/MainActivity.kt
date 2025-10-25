@@ -430,6 +430,7 @@ fun AppRoot() {
                                         vat11 = parsed.vat11,
                                         imagePath = imageUri?.toString(),
                                         invoiceNumber = parsed.invoiceNumber,
+                                        itemsSummary = parsed.itemsSummary.takeIf { it.isNotEmpty() },
                                         ocrText = bestText
                                     )
                                     activity.invoiceStore.add(invoice)
@@ -791,6 +792,7 @@ fun AppRoot() {
                                     vat11 = 0.0,
                                     imagePath = invoice.imageUri,
                                     invoiceNumber = invoice.invoiceNumber,
+                                    itemsSummary = invoice.itemsSummary,
                                     ocrText = null
                                 )
                                 activity.invoiceStore.add(legacyInvoice)
