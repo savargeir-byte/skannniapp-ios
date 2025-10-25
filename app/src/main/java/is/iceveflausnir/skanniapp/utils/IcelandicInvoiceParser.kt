@@ -68,14 +68,16 @@ object IcelandicInvoiceParser {
         // Apótek
         "Apótek", "Lyf og heilsa", "Actavis", "Lyfja",
         
-        // Tæknibúðir
+        // Tæknibúðir og símaþjónusta
         "Elko", "Síminn", "Vodafone", "Nova", "Tölvutek", "Computerland",
+        "Sýn", "Sýn hf", "Sýn hf.", "Vísir", "Bylgjan", "X977",
         
         // Bókabúðir og skrifstofuvörur
         "Rammagerðin", "Penninn", "Eymundsson", "Forlagið", "Máls og menningar",
         
-        // Bílaþjónusta
-        "TMC", "Bifreiðastöð", "Bílaleigan", "Toyota", "Hyundai", "Suzuki",
+        // Bílaþjónusta og verkstæði
+        "TMC", "TMC Bifreiðaverkstæði", "TMC Bifreiðaverk", "Bifreiðastöð", 
+        "Bílaleigan", "Toyota", "Hyundai", "Suzuki", "Bílverkstæði",
         
         // Fatavöruverslanir
         "H&M", "Zara", "Dressman", "KappAhl", "Lindex", "Debenhams",
@@ -124,6 +126,12 @@ object IcelandicInvoiceParser {
         Pattern.compile("samtals\\s*isk:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
         Pattern.compile("total\\s*isk:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
         Pattern.compile("isk:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
+        
+        // ISK með VSK variants (fyrir Sýn, TMC o.fl.)
+        Pattern.compile("samtals\\s+isk\\s+með\\s+vsk:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("samtals\\s+isk\\s+með\\s+vsk\\.?:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("isk\\s+með\\s+vsk:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("samtals.*með.*vsk:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
 
         // Credit card patterns
         Pattern.compile("kort:?\\s*([0-9., ]+)\\s*kr", Pattern.CASE_INSENSITIVE),
@@ -145,8 +153,13 @@ object IcelandicInvoiceParser {
         Pattern.compile("24%\\s*vsk:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
         Pattern.compile("vsk\\s*11%:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
         Pattern.compile("11%\\s*vsk:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
+        
+        // VSK-upphæð patterns (fyrir TMC og fleiri)
+        Pattern.compile("vsk[\\s.]*upphæð:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("vsk\\s+24\\.?0?%:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
+        
         // Bare percent VAT amounts without explicit VSK keyword (some receipts list like "11%  1.910 kr")
-    Pattern.compile("(?m)\\b(24|11)%\\s*:?\\s*([0-9., ]+)\\s*kr?", Pattern.CASE_INSENSITIVE),
+        Pattern.compile("(?m)\\b(24|11)%\\s*:?\\s*([0-9., ]+)\\s*kr?", Pattern.CASE_INSENSITIVE),
         Pattern.compile("vat\\s*(24%|11%)?:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
         // Generic VAT amount lines
         Pattern.compile("virðisaukaskattur:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
