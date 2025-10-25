@@ -27,6 +27,7 @@ import `is`.iceveflausnir.skanniapp.ui.HelpScreen
 import `is`.iceveflausnir.skanniapp.ui.settings.SettingsScreen
 import `is`.iceveflausnir.skanniapp.ui.auth.AuthScreen
 import `is`.iceveflausnir.skanniapp.ui.scanner.InvoiceScannerScreen
+import `is`.iceveflausnir.skanniapp.ui.notifications.NotificationScreen
 import `is`.iceveflausnir.skanniapp.data.InvoiceStore
 import `is`.iceveflausnir.skanniapp.model.InvoiceRecord
 import `is`.iceveflausnir.skanniapp.utils.IcelandicInvoiceParser
@@ -405,6 +406,7 @@ fun AppRoot() {
                         onMenu = { navScreen = "settings" },
                         onAbout = { navScreen = "about" },
                         onHelp = { navScreen = "help" },
+                        onNotifications = { navScreen = "notifications" },
                         onLogout = {
                             scope.launch {
                                 authService.signOut()
@@ -624,6 +626,15 @@ fun AppRoot() {
                         onAuthSuccess = {
                             Toast.makeText(activity, "Innskráning tókst", Toast.LENGTH_SHORT).show()
                             navScreen = "home"
+                        }
+                    )
+                }
+                navScreen == "notifications" -> {
+                    NotificationScreen(
+                        onNavigateBack = { navScreen = "home" },
+                        onNavigateToInvoice = { _ ->
+                            // Navigate to specific invoice if needed
+                            navScreen = "overview"
                         }
                     )
                 }

@@ -38,6 +38,7 @@ fun SkanniHomeScreen(
     onLogout: () -> Unit = {},
     onAbout: () -> Unit = {},  // Nýtt fyrir "Um forritið"
     onHelp: () -> Unit = {},  // Nýtt fyrir "Hjálp"
+    onNotifications: () -> Unit = {},  // Tilkynningar
     // New callbacks
     onExportCsv: () -> Unit = {},
     onExportJson: () -> Unit = {},
@@ -164,19 +165,40 @@ fun SkanniHomeScreen(
                 .align(Alignment.TopEnd)
                 .padding(16.dp)
         ) {
-            IconButton(
-                onClick = { showSettingsMenu = true },
-                modifier = Modifier
-                    .background(
-                        Color.White.copy(alpha = 0.2f),
-                        RoundedCornerShape(12.dp)
-                    )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    Icons.Default.Menu,
-                    contentDescription = "Stillingar",
-                    tint = Color.White
-                )
+                // Notification icon
+                IconButton(
+                    onClick = onNotifications,
+                    modifier = Modifier
+                        .background(
+                            Color.White.copy(alpha = 0.2f),
+                            RoundedCornerShape(12.dp)
+                        )
+                ) {
+                    Icon(
+                        Icons.Default.Notifications,
+                        contentDescription = "Tilkynningar",
+                        tint = Color.White
+                    )
+                }
+                
+                // Settings menu icon
+                IconButton(
+                    onClick = { showSettingsMenu = true },
+                    modifier = Modifier
+                        .background(
+                            Color.White.copy(alpha = 0.2f),
+                            RoundedCornerShape(12.dp)
+                        )
+                ) {
+                    Icon(
+                        Icons.Default.Menu,
+                        contentDescription = "Stillingar",
+                        tint = Color.White
+                    )
+                }
             }
 
             // Settings dropdown menu

@@ -24,8 +24,8 @@ android {
         applicationId 'is.iceveflausnir.skanniapp'
         minSdk 26
         targetSdk 34
-    versionCode 40
-    versionName "1.0.40"
+    versionCode 41
+    versionName "1.0.41"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -154,6 +154,7 @@ dependencies {
     implementation 'com.google.firebase:firebase-analytics-ktx'
     implementation 'com.google.firebase:firebase-storage-ktx'
     implementation 'com.google.firebase:firebase-firestore-ktx'
+    implementation 'com.google.firebase:firebase-messaging-ktx'  // For push notifications
     implementation 'com.google.firebase:firebase-appcheck-playintegrity'
     debugImplementation 'com.google.firebase:firebase-appcheck-debug'
     
