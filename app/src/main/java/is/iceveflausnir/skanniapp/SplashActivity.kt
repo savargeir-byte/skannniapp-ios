@@ -21,7 +21,6 @@ import `is`.iceveflausnir.skanniapp.ui.theme.SkanniAppTheme
 import `is`.iceveflausnir.skanniapp.MainActivity
 import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
-import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 
 class SplashActivity : ComponentActivity() {
@@ -38,9 +37,18 @@ class SplashActivity : ComponentActivity() {
             val appCheck = FirebaseAppCheck.getInstance()
             val isDebug = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
             if (isDebug) {
-                appCheck.installAppCheckProviderFactory(DebugAppCheckProviderFactory.getInstance())
-                // Hint in logs to help register the Debug token if Enforcement is ON
-                android.util.Log.i("AppCheck", "Debug App Check provider installed. If Firestore/Storage are Enforced, register this device's debug token from logcat.")
+                // Debug mode - use Debug provider (only available in debug builds)
+                try {
+                    val debugProviderClass = Class.forName("com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory")
+                    val getInstance = debugProviderClass.getMethod("getInstance")
+                    val providerFactory = getInstance.invoke(null) as com.google.firebase.appcheck.AppCheckProviderFactory
+                    appCheck.installAppCheckProviderFactory(providerFactory)
+                    android.util.Log.i("AppCheck", "Debug App Check provider installed. If Firestore/Storage are Enforced, register this device's debug token from logcat.")
+                } catch (e: Exception) {
+                    // Debug provider not available in release, fall back to Play Integrity
+                    appCheck.installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
+                    android.util.Log.w("AppCheck", "Debug provider not available, using Play Integrity")
+                }
             } else {
                 appCheck.installAppCheckProviderFactory(PlayIntegrityAppCheckProviderFactory.getInstance())
             }

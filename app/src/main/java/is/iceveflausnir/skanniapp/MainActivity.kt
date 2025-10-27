@@ -656,6 +656,13 @@ fun AppRoot() {
                                 if (updated.date != original.date) {
                                     IcelandicInvoiceParser.reportUserCorrection(original.date, updated.date, CorrectionType.DATE)
                                 }
+                                // v1.0.43 - Report VAT breakdown corrections
+                                if (updated.vat24 != original.vat24) {
+                                    IcelandicInvoiceParser.reportUserCorrection(original.vat24.toString(), updated.vat24.toString(), CorrectionType.VAT_24_AMOUNT)
+                                }
+                                if (updated.vat11 != original.vat11) {
+                                    IcelandicInvoiceParser.reportUserCorrection(original.vat11.toString(), updated.vat11.toString(), CorrectionType.VAT_11_AMOUNT)
+                                }
                             }
                             activity.invoiceStore.update(updated.copy(id = baseId))
                             notes = activity.invoiceStore.loadAll()

@@ -44,6 +44,8 @@ fun InvoiceFormScreen(
     var dagsetning by remember { mutableStateOf(invoice?.date ?: "") }
     var upphaeð by remember { mutableStateOf(invoice?.amount?.toString() ?: "") }
     var vsk by remember { mutableStateOf(invoice?.vat?.toString() ?: "") }
+    var vsk24 by remember { mutableStateOf(invoice?.vat24?.toString() ?: "") }
+    var vsk11 by remember { mutableStateOf(invoice?.vat11?.toString() ?: "") }
     var category by remember { mutableStateOf(invoice?.categoryId ?: "Óflokkaður") }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
@@ -206,12 +208,36 @@ fun InvoiceFormScreen(
                         )
 
                         ModernFormField(
-                            label = "VSK (kr)",
+                            label = "VSK samtals (kr)",
                             value = vsk,
                             onValueChange = { vsk = it },
                             keyboardType = KeyboardType.Decimal,
                             icon = Icons.Default.Percent
                         )
+
+                        // VSK breakdown section
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            ModernFormField(
+                                label = "VSK 24% (kr)",
+                                value = vsk24,
+                                onValueChange = { vsk24 = it },
+                                keyboardType = KeyboardType.Decimal,
+                                icon = Icons.Default.Percent,
+                                modifier = Modifier.weight(1f)
+                            )
+
+                            ModernFormField(
+                                label = "VSK 11% (kr)",
+                                value = vsk11,
+                                onValueChange = { vsk11 = it },
+                                keyboardType = KeyboardType.Decimal,
+                                icon = Icons.Default.Percent,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
 
@@ -246,6 +272,8 @@ fun InvoiceFormScreen(
                                         date = dagsetning,
                                         amount = upphaeð.toDoubleOrNull() ?: original.amount,
                                         vat = vsk.toDoubleOrNull() ?: original.vat,
+                                        vat24 = vsk24.toDoubleOrNull() ?: original.vat24,
+                                        vat11 = vsk11.toDoubleOrNull() ?: original.vat11,
                                         categoryId = category,
                                         isManuallyClassified = true // Mark as manually classified
                                     )
@@ -342,9 +370,11 @@ private fun ModernFormField(
     value: String,
     onValueChange: (String) -> Unit,
     keyboardType: KeyboardType = KeyboardType.Text,
-    icon: androidx.compose.ui.graphics.vector.ImageVector
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    modifier: Modifier = Modifier
 ) {
     Column(
+        modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(

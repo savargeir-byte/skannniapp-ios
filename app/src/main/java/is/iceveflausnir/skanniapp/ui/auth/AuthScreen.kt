@@ -176,7 +176,7 @@ fun AuthScreen(
             Spacer(modifier = Modifier.height(8.dp))
             
             Text(
-                text = "Skanna og vista reikninga auðveldlega",
+                text = "Íslenski reikningsskanninn",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f),
                 textAlign = TextAlign.Center,

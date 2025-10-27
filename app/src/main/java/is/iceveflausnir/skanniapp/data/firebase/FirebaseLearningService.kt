@@ -91,6 +91,14 @@ class FirebaseLearningService(
                 Timber.d("🎓 Reporting OCR correction: $correctionType - '$originalText' -> '$correctedText'")
                 when (correctionType) {
                     CorrectionType.TOTAL_AMOUNT -> feedbackManager.reportAmountCorrection(originalText, correctedText)
+                    CorrectionType.VAT_24_AMOUNT -> {
+                        feedbackManager.reportAmountCorrection(originalText, correctedText)
+                        Timber.d("💰 Reported 24% VAT correction: $originalText -> $correctedText")
+                    }
+                    CorrectionType.VAT_11_AMOUNT -> {
+                        feedbackManager.reportAmountCorrection(originalText, correctedText)
+                        Timber.d("💰 Reported 11% VAT correction: $originalText -> $correctedText")
+                    }
                     else -> feedbackManager.reportUserCorrection()
                 }
                 Timber.d("✅ OCR correction reported: $correctionType")

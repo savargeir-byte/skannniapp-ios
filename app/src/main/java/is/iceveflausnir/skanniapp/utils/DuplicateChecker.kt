@@ -44,8 +44,8 @@ class DuplicateChecker(
     companion object {
         private const val TAG = "DuplicateChecker"
         
-        // Thresholds
-        const val IMAGE_SIMILARITY_THRESHOLD = 90.0 // 90% or higher considered duplicate
+        // Thresholds (v1.0.43 - lowered from 90% to 80%)
+        const val IMAGE_SIMILARITY_THRESHOLD = 80.0 // 80% or higher considered duplicate
         const val HIGH_CONFIDENCE_THRESHOLD = 95.0  // 95% or higher = very likely duplicate
     }
     

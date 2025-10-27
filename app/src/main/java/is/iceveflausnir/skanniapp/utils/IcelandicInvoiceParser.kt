@@ -693,65 +693,92 @@ object IcelandicInvoiceParser {
         if (!hasSumVat) {
             Log.d(TAG, "💰 No 'Sum VAT' found - looking for 24% and 11% VAT lines...")
             
-            // Look specifically for 24% VAT
-            val vat24Patterns = listOf(
-                Pattern.compile("vsk\\s*24%:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
-                Pattern.compile("24%\\s*vsk:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
-                Pattern.compile("(?m)\\b24%\\s*:?\\s*([0-9., ]+)\\s*kr?", Pattern.CASE_INSENSITIVE)
-            )
+            // NEW: First try Bónus-style table format: "D 11 3.098 341 3.439" or "E 24 79 19 98"
+            // This format has: [Letter] [VAT%] [Nettoupphæ] [VAT amount] [Total]
+            Log.d(TAG, "💰 Trying Bónus table format first...")
+            val bonusTablePattern = Pattern.compile("(?m)^\\s*[A-Z]\\s+(11|24)\\s+([0-9., ]+)\\s+([0-9., ]+)\\s+([0-9., ]+)\\s*$", Pattern.CASE_INSENSITIVE)
+            val bonusMatcher = bonusTablePattern.matcher(text)
             
-            for (pattern in vat24Patterns) {
-                val matcher = pattern.matcher(text)
-                if (matcher.find()) {
-                    val matchStart = matcher.start()
-                    val lineStart = text.lastIndexOf('\n', matchStart).let { if (it == -1) 0 else it + 1 }
-                    val lineEnd = text.indexOf('\n', matchStart).let { if (it == -1) text.length else it }
-                    val fullLine = text.substring(lineStart, lineEnd).lowercase()
-                    
-                    if (fullLine.contains("sum vat") || fullLine.contains("sum vsk") || 
-                        fullLine.contains("samtals vsk") || fullLine.contains("samtals vat")) {
-                        continue
-                    }
-                    
-                    val vatStr = matcher.group(1)
-                    if (vatStr != null) {
-                        val parsed = parseIcelandicNumber(vatStr)
-                        if (parsed != null && parsed > 0) {
-                            Log.d(TAG, "  ✅ Found 24% VAT: $parsed kr from line: '$fullLine'")
+            while (bonusMatcher.find()) {
+                val vatPercent = bonusMatcher.group(1)
+                val vatAmount = bonusMatcher.group(3)  // 3rd group is the VAT amount
+                
+                if (vatPercent != null && vatAmount != null) {
+                    val parsed = parseIcelandicNumber(vatAmount)
+                    if (parsed != null && parsed > 0) {
+                        if (vatPercent == "11" && vat11 == 0.0) {
+                            vat11 = parsed
+                            Log.d(TAG, "  ✅ Found 11% VAT in Bónus table: $parsed kr")
+                        } else if (vatPercent == "24" && vat24 == 0.0) {
                             vat24 = parsed
-                            break
+                            Log.d(TAG, "  ✅ Found 24% VAT in Bónus table: $parsed kr")
                         }
                     }
                 }
             }
             
-            // Look specifically for 11% VAT
-            val vat11Patterns = listOf(
-                Pattern.compile("vsk\\s*11%:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
-                Pattern.compile("11%\\s*vsk:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
-                Pattern.compile("(?m)\\b11%\\s*:?\\s*([0-9., ]+)\\s*kr?", Pattern.CASE_INSENSITIVE)
-            )
-            
-            for (pattern in vat11Patterns) {
-                val matcher = pattern.matcher(text)
-                if (matcher.find()) {
-                    val matchStart = matcher.start()
-                    val lineStart = text.lastIndexOf('\n', matchStart).let { if (it == -1) 0 else it + 1 }
-                    val lineEnd = text.indexOf('\n', matchStart).let { if (it == -1) text.length else it }
-                    val fullLine = text.substring(lineStart, lineEnd).lowercase()
-                    
-                    if (fullLine.contains("sum vat") || fullLine.contains("sum vsk") || 
-                        fullLine.contains("samtals vsk") || fullLine.contains("samtals vat")) {
-                        continue
+            // If still not found, try traditional inline patterns
+            if (vat24 == 0.0) {
+                val vat24Patterns = listOf(
+                    Pattern.compile("vsk\\s*24%:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
+                    Pattern.compile("24%\\s*vsk:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
+                    Pattern.compile("(?m)\\b24%\\s*:?\\s*([0-9., ]+)\\s*kr?", Pattern.CASE_INSENSITIVE)
+                )
+                
+                for (pattern in vat24Patterns) {
+                    val matcher = pattern.matcher(text)
+                    if (matcher.find()) {
+                        val matchStart = matcher.start()
+                        val lineStart = text.lastIndexOf('\n', matchStart).let { if (it == -1) 0 else it + 1 }
+                        val lineEnd = text.indexOf('\n', matchStart).let { if (it == -1) text.length else it }
+                        val fullLine = text.substring(lineStart, lineEnd).lowercase()
+                        
+                        if (fullLine.contains("sum vat") || fullLine.contains("sum vsk") || 
+                            fullLine.contains("samtals vsk") || fullLine.contains("samtals vat")) {
+                            continue
+                        }
+                        
+                        val vatStr = matcher.group(1)
+                        if (vatStr != null) {
+                            val parsed = parseIcelandicNumber(vatStr)
+                            if (parsed != null && parsed > 0) {
+                                Log.d(TAG, "  ✅ Found 24% VAT: $parsed kr from line: '$fullLine'")
+                                vat24 = parsed
+                                break
+                            }
+                        }
                     }
-                    
-                    val vatStr = matcher.group(1)
-                    if (vatStr != null) {
-                        val parsed = parseIcelandicNumber(vatStr)
-                        if (parsed != null && parsed > 0) {
-                            Log.d(TAG, "  ✅ Found 11% VAT: $parsed kr from line: '$fullLine'")
-                            vat11 = parsed
-                            break
+                }
+            }
+            
+            if (vat11 == 0.0) {
+                val vat11Patterns = listOf(
+                    Pattern.compile("vsk\\s*11%:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
+                    Pattern.compile("11%\\s*vsk:?\\s*([0-9., ]+)", Pattern.CASE_INSENSITIVE),
+                    Pattern.compile("(?m)\\b11%\\s*:?\\s*([0-9., ]+)\\s*kr?", Pattern.CASE_INSENSITIVE)
+                )
+                
+                for (pattern in vat11Patterns) {
+                    val matcher = pattern.matcher(text)
+                    if (matcher.find()) {
+                        val matchStart = matcher.start()
+                        val lineStart = text.lastIndexOf('\n', matchStart).let { if (it == -1) 0 else it + 1 }
+                        val lineEnd = text.indexOf('\n', matchStart).let { if (it == -1) text.length else it }
+                        val fullLine = text.substring(lineStart, lineEnd).lowercase()
+                        
+                        if (fullLine.contains("sum vat") || fullLine.contains("sum vsk") || 
+                            fullLine.contains("samtals vsk") || fullLine.contains("samtals vat")) {
+                            continue
+                        }
+                        
+                        val vatStr = matcher.group(1)
+                        if (vatStr != null) {
+                            val parsed = parseIcelandicNumber(vatStr)
+                            if (parsed != null && parsed > 0) {
+                                Log.d(TAG, "  ✅ Found 11% VAT: $parsed kr from line: '$fullLine'")
+                                vat11 = parsed
+                                break
+                            }
                         }
                     }
                 }
@@ -762,12 +789,86 @@ object IcelandicInvoiceParser {
                 Log.d(TAG, "💰 Trying table format (percentage on separate line)...")
                 val lines = text.split("\n").map { it.trim() }
                 
+                // v1.0.44 - Bónus-style VAT table: "VSK" line followed by total, then breakdown by %
+                // Structure: VSK / 339 / VSK% Nettóupphe / 3.084 / 11 / D
+                for (i in 0 until lines.size - 6) {
+                    val line = lines[i]
+                    
+                    // Find standalone "VSK" line (not "VSK%")
+                    if (line.equals("vsk", ignoreCase = true)) {
+                        val vskTotalLine = lines.getOrNull(i + 1)?.trim() ?: ""
+                        val vskTotal = parseIcelandicNumber(vskTotalLine)
+                        
+                        if (vskTotal != null && vskTotal > 0) {
+                            Log.d(TAG, "  💰 Found VSK total: $vskTotal kr on line ${i+1}")
+                            
+                            // Scan next lines for percentage breakdown
+                            for (j in (i + 2) until minOf(i + 10, lines.size)) {
+                                val scanLine = lines[j].trim()
+                                
+                                // Check for standalone "11" or "24"
+                                if (vat11 == 0.0 && scanLine == "11") {
+                                    // In Bónus format, if only 11% exists, use total VSK
+                                    // Otherwise look for specific amount in surrounding lines
+                                    val hasOtherVat = lines.subList(i, minOf(i + 10, lines.size)).any { it.trim() == "24" }
+                                    
+                                    if (!hasOtherVat && vskTotal < 100000) {
+                                        // Only 11% VAT on receipt - use total
+                                        vat11 = vskTotal
+                                        Log.d(TAG, "  ✅ Found 11% VAT (only VAT type): $vat11 kr")
+                                    } else {
+                                        // Multiple VAT types - need to find specific amount
+                                        // Look in wider range for the VAT column value
+                                        val prev3Line = lines.getOrNull(j - 3)?.trim() ?: ""
+                                        val prev2Line = lines.getOrNull(j - 2)?.trim() ?: ""
+                                        val prev1Line = lines.getOrNull(j - 1)?.trim() ?: ""
+                                        
+                                        var amount = parseIcelandicNumber(prev3Line)
+                                        if (amount == null || amount == 0.0 || amount > 10000) amount = parseIcelandicNumber(prev2Line)
+                                        if (amount == null || amount == 0.0 || amount > 10000) amount = parseIcelandicNumber(prev1Line)
+                                        
+                                        if (amount != null && amount > 0 && amount < 10000) {
+                                            vat11 = amount
+                                            Log.d(TAG, "  ✅ Found 11% VAT in table: $vat11 kr")
+                                        }
+                                    }
+                                }
+                                
+                                if (vat24 == 0.0 && scanLine == "24") {
+                                    val hasOtherVat = lines.subList(i, minOf(i + 10, lines.size)).any { it.trim() == "11" }
+                                    
+                                    if (!hasOtherVat && vskTotal < 100000) {
+                                        // Only 24% VAT on receipt
+                                        vat24 = vskTotal
+                                        Log.d(TAG, "  ✅ Found 24% VAT (only VAT type): $vat24 kr")
+                                    } else {
+                                        // Multiple VAT types
+                                        val prev3Line = lines.getOrNull(j - 3)?.trim() ?: ""
+                                        val prev2Line = lines.getOrNull(j - 2)?.trim() ?: ""
+                                        val prev1Line = lines.getOrNull(j - 1)?.trim() ?: ""
+                                        
+                                        var amount = parseIcelandicNumber(prev3Line)
+                                        if (amount == null || amount == 0.0 || amount > 10000) amount = parseIcelandicNumber(prev2Line)
+                                        if (amount == null || amount == 0.0 || amount > 10000) amount = parseIcelandicNumber(prev1Line)
+                                        
+                                        if (amount != null && amount > 0 && amount < 10000) {
+                                            vat24 = amount
+                                            Log.d(TAG, "  ✅ Found 24% VAT in table: $vat24 kr")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                
+                // Original pattern matching for "11%" and "24%" with % symbol
                 for (i in 0 until lines.size - 1) {
                     val line = lines[i]
                     val nextLine = lines.getOrNull(i + 1) ?: ""
                     val next2Line = lines.getOrNull(i + 2) ?: ""
                     
-                    // Check if current line contains "11%" (like "B 11%" or just "11%")
+                    // Check if current line contains "11%"
                     if (vat11 == 0.0 && line.contains("11%", ignoreCase = true)) {
                         val prevLine = lines.getOrNull(i - 1) ?: ""
                         val prev2Line = lines.getOrNull(i - 2) ?: ""
