@@ -276,7 +276,7 @@ fun SettingsScreen(
                     SettingsItem(
                         icon = Icons.Default.Info,
                         title = "Útgáfa",
-                        subtitle = "SkanniApp v1.0.45",
+                        subtitle = "SkanniApp v2.0.0",
                         onClick = onAbout
                     )
                     

@@ -34,7 +34,8 @@ class InvoiceRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
     private val storage: FirebaseStorage = FirebaseStorage.getInstance()
 ) {
-    private val database = AppDatabase.getDatabase(context)
+    private val appContext = context.applicationContext
+    private val database = AppDatabase.getDatabase(appContext)
     val invoiceDao: InvoiceDao = database.invoiceDao()
     private val syncQueueDao: SyncQueueDao = database.syncQueueDao()
     private val networkMonitor = NetworkMonitor(context)
@@ -168,33 +169,92 @@ class InvoiceRepository(
         try {
             Log.d(TAG, "Syncing invoice to Firebase: ${invoice.id}")
             
-            // Upload image to Firebase Storage
-            val imageUrl = if (invoice.imageLocalPath != null) {
-                uploadImageToStorage(invoice.userId, invoice.id, invoice.imageLocalPath)
+            // Upload image to Firebase Storage (get both gs:// path and HTTPS url)
+            // If we already have a gs:// storage URI, resolve its HTTPS download URL.
+            val (imageGsPath, imageHttpsUrl) = if (invoice.imageLocalPath != null) {
+                val up = uploadImageToStorage(invoice.userId, invoice.id, invoice.imageLocalPath)
+                Pair(up.gsPath, up.httpsUrl)
             } else {
-                invoice.imageUri
+                val uri = invoice.imageUri
+                when {
+                    uri.isNullOrBlank() -> Pair("", "")
+                    uri.startsWith("gs://", ignoreCase = true) -> {
+                        try {
+                            val ref = storage.getReferenceFromUrl(uri)
+                            val https = ref.downloadUrl.await().toString()
+                            Log.d(TAG, "Resolved HTTPS from gs://: $https")
+                            Pair(uri, https)
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Could not resolve HTTPS for gs URI, keeping gs only", e)
+                            Pair(uri, "")
+                        }
+                    }
+                    uri.startsWith("http://", ignoreCase = true) || uri.startsWith("https://", ignoreCase = true) -> Pair("", uri)
+                    else -> Pair("", uri)
+                }
             }
             
-            // Prepare Firestore document (matching dashboard structure)
+            // Build user metadata
+            val authUser = try { FirebaseAuth.getInstance().currentUser } catch (_: Exception) { null }
+            val userEmail = authUser?.email ?: ""
+            val userName = authUser?.displayName ?: ""
+
+            // Prepare Firestore document to match the provided integration spec
+            val isoDate = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).format(invoice.date)
+            val includesVat = (invoice.vat24 > 0.0) || (invoice.vat11 > 0.0) || (invoice.vat > 0.0)
+            val inferredVatRate = when {
+                invoice.vat24 > 0.0 -> 0.24
+                invoice.vat11 > 0.0 -> 0.11
+                else -> 0.0
+            }
+
+            val normalizedVendor = (invoice.vendorName ?: "").trim().let { v ->
+                // Uppercase for common chains per spec hint; fallback to original if empty
+                if (v.isNotBlank()) v.uppercase() else v
+            }
+
             val invoiceData = hashMapOf(
-                "vendorName" to invoice.vendorName,
-                "vendor" to invoice.vendorName,  // Dashboard uses "vendor"
-                "date" to com.google.firebase.Timestamp(invoice.date),
-                "amount" to invoice.amount,
-                "vat" to invoice.vat,
+                // Core image fields (HTTPS for web, gs:// kept separately)
+                "imagePath" to (imageHttpsUrl ?: ""),
+                "imageUrl" to (imageHttpsUrl ?: ""),
+                "originalImageUrl" to (imageHttpsUrl ?: ""),
+                "storagePath" to (imageGsPath ?: ""),
+
+                // User info
+                "userId" to invoice.userId,
+                "userName" to userName,
+                "userEmail" to userEmail,
+                // optional companyId can be added later from profile
+
+                // Amounts
+                "amount" to invoice.totalAmount, // Heildarupphæð með VSK
                 "totalAmount" to invoice.totalAmount,
+                "vat24" to invoice.vat24,
+                "vat11" to invoice.vat11,
+
+                // Invoice metadata
+                "vendor" to normalizedVendor,
+                "vendorName" to invoice.vendorName,
                 "invoiceNumber" to (invoice.invoiceNumber ?: ""),
+                "date" to isoDate, // ISO yyyy-MM-dd per spec
                 "category" to (invoice.category ?: ""),
                 "notes" to (invoice.notes ?: ""),
                 "itemsSummary" to (invoice.itemsSummary ?: ""),
-                "imageUrl" to imageUrl,
-                "originalImageUrl" to imageUrl,  // Dashboard uses this
-                "imagePath" to imageUrl,  // Legacy field
+
+                // Timestamps
                 "createdAt" to com.google.firebase.Timestamp(invoice.createdAt),
                 "updatedAt" to com.google.firebase.Timestamp(invoice.updatedAt),
-                "uploadedBy" to invoice.userId,  // Dashboard uses this
-                "userId" to invoice.userId,
-                "status" to "processed"  // Dashboard expects this
+
+                // Status and VAT flags
+                "status" to "pending",
+                "includesVAT" to includesVat,
+                "vatRate" to inferredVatRate,
+                "currency" to "ISK",
+
+                // For compatibility and search
+                "uploadedBy" to invoice.userId,
+                "vat" to invoice.vat,
+                "metadataHash" to (invoice.metadataHash ?: "")
             )
             
             // Save to Firestore: users/{userId}/invoices/{invoiceId}
@@ -215,10 +275,9 @@ class InvoiceRepository(
                 lastAttempt = Date(),
                 error = null
             )
-            
+
             // Remove from sync queue if exists
             syncQueueDao.deleteByInvoiceId(invoice.id)
-            
         } catch (e: Exception) {
             Log.e(TAG, "Failed to sync invoice to Firebase: ${invoice.id}", e)
             
@@ -237,40 +296,48 @@ class InvoiceRepository(
             throw e
         }
     }
-    
-    /**
-     * Upload image to Firebase Storage matching Firestore structure.
-     * Path: users/{userId}/invoices/{filename}.jpg (matches Firestore collection structure)
-     * Returns: gs://bucket/users/{userId}/invoices/{filename}.jpg
-     */
-    private suspend fun uploadImageToStorage(userId: String, @Suppress("UNUSED_PARAMETER") invoiceId: String, localPath: String): String {
-        // Generate unique filename
-        val filename = "${UUID.randomUUID()}.jpg"
 
-        // Create Storage reference: users/{userId}/invoices/{filename}.jpg (matches Firestore structure)
+    private data class UploadedPaths(val gsPath: String, val httpsUrl: String)
+
+    /**
+     * Upload image to Firebase Storage in legacy-compatible location.
+     * Path: receipts/receipt_{invoiceId}_{timestamp}.jpg
+     * Returns: both gs:// path and HTTPS download URL
+     */
+    private suspend fun uploadImageToStorage(userId: String, invoiceId: String, localPath: String): UploadedPaths {
+        // Legacy-compatible filename & folder (used by management site)
+        val filename = "receipt_${invoiceId}_${System.currentTimeMillis()}.jpg"
+
+        // Upload under top-level 'receipts' for compatibility
         val storageRef = storage.reference
-            .child("users")
-            .child(userId)
-            .child("invoices")
+            .child("receipts")
             .child(filename)
 
-        Log.d(TAG, "📤 Uploading to path: ${storageRef.path}")
+        Log.d(TAG, "📤 Uploading (compressed) to path: ${storageRef.path}")
 
-        val file = java.io.File(localPath)
-        storageRef.putFile(android.net.Uri.fromFile(file)).await()
+        // Compress local image before upload
+        val compressed = `is`.iceveflausnir.skanniapp.utils.ImageCompressor.compressFromFilePath(
+            appContext,
+            localPath,
+            maxDim = 1600,
+            quality = 80
+        )
 
-        // CRITICAL: Build gs:// URL to match Firestore structure
-        // Format: gs://{bucket}/users/{userId}/invoices/{filename}
+        storageRef.putBytes(compressed).await()
+
+        // Build both gs:// path and HTTPS download URL
         val bucketName = storage.reference.bucket
-        Log.d(TAG, "🪣 Bucket name: $bucketName")
-        
-        val imagePath = "gs://$bucketName/users/$userId/invoices/$filename"
+        val gsPath = "gs://$bucketName/receipts/$filename"
+        val httpsUrl = storageRef.downloadUrl.await().toString()
 
         Log.d(TAG, "✅ Image uploaded successfully")
-        Log.d(TAG, "🔗 Image path: $imagePath")
+        Log.d(TAG, "🔗 gsPath: $gsPath")
+        Log.d(TAG, "🔗 httpsUrl: $httpsUrl")
 
-        return imagePath
-    }    /**
+        return UploadedPaths(gsPath = gsPath, httpsUrl = httpsUrl)
+    }
+
+    /**
      * Queue invoice for sync.
      */
     private suspend fun queueForSync(
@@ -401,7 +468,7 @@ class InvoiceRepository(
     }
 
     /**
-     * Observe invoices from Firestore in real-time.
+     * Observe invoices from Firestore (users/{userId}/invoices) in real-time.
      */
     fun observeInvoicesFromFirestore(userId: String): Flow<List<LocalInvoice>> = callbackFlow {
         Log.d(TAG, "📡 Starting real-time Firestore listener for user: $userId")
@@ -420,10 +487,17 @@ class InvoiceRepository(
                 
                 val invoices = snapshot?.documents?.mapNotNull { doc ->
                     try {
+                        val parsedDate: Date = when (val dv = doc.get("date")) {
+                            is Timestamp -> dv.toDate()
+                            is String -> try {
+                                java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).parse(dv) ?: Date()
+                            } catch (_: Exception) { Date() }
+                            else -> Date()
+                        }
                         LocalInvoice(
                             id = doc.id,
                             vendorName = doc.getString("vendorName") ?: "",
-                            date = (doc.get("date") as? Timestamp)?.toDate() ?: Date(),
+                            date = parsedDate,
                             amount = doc.getDouble("amount") ?: 0.0,
                             vat = doc.getDouble("vat") ?: 0.0,
                             vat24 = doc.getDouble("vat24") ?: 0.0,
@@ -433,7 +507,11 @@ class InvoiceRepository(
                             category = doc.getString("category"),
                             notes = doc.getString("notes"),
                             itemsSummary = doc.getString("itemsSummary"),
-                            imageUri = doc.getString("imageUri") ?: doc.getString("imagePath") ?: "",
+                            imageUri = doc.getString("imageUrl")
+                                ?: doc.getString("originalImageUrl")
+                                ?: doc.getString("imageUri")
+                                ?: doc.getString("imagePath")
+                                ?: "",
                             imageLocalPath = doc.getString("imageLocalPath"),
                             ocrStatus = doc.getString("ocrStatus"),
                             ocrError = doc.getString("ocrError"),
@@ -464,40 +542,122 @@ class InvoiceRepository(
     }
 
     /**
+     * Observe legacy invoices from top-level collection "invoices" where uploadedBy == userId.
+     * Some older data may have been stored outside users/{userId}/invoices. We read those too
+     * (client-side filter to last 12 months to avoid loading everything and to avoid index needs).
+     */
+    fun observeLegacyInvoicesFromTopLevel(userId: String): Flow<List<LocalInvoice>> = callbackFlow {
+        Log.d(TAG, "📡 Starting legacy top-level invoices listener for user: $userId")
+
+        val twelveMonthsAgo = Date(System.currentTimeMillis() - 365L * 24L * 60L * 60L * 1000L)
+
+        val listener = firestore
+            .collection("invoices")
+            .whereEqualTo("uploadedBy", userId)
+            // No orderBy here to avoid composite index requirement; sort client-side
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.e(TAG, "❌ Legacy invoices listener error", error)
+                    close(error)
+                    return@addSnapshotListener
+                }
+
+                val invoices = snapshot?.documents?.mapNotNull { doc ->
+                    try {
+                        val date = when (val dv = doc.get("date")) {
+                            is Timestamp -> dv.toDate()
+                            is String -> try {
+                                java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.getDefault()).parse(dv) ?: Date()
+                            } catch (_: Exception) { Date() }
+                            else -> Date()
+                        }
+                        if (date.before(twelveMonthsAgo)) {
+                            return@mapNotNull null // Only last 12 months
+                        }
+                        LocalInvoice(
+                            id = doc.id,
+                            vendorName = doc.getString("vendor") ?: doc.getString("vendorName") ?: "",
+                            date = date,
+                            amount = doc.getDouble("amount") ?: 0.0,
+                            vat = doc.getDouble("vat") ?: 0.0,
+                            vat24 = doc.getDouble("vat24") ?: 0.0,
+                            vat11 = doc.getDouble("vat11") ?: 0.0,
+                            totalAmount = doc.getDouble("totalAmount") ?: (doc.getDouble("amount") ?: 0.0),
+                            invoiceNumber = doc.getString("invoiceNumber"),
+                            category = doc.getString("category"),
+                            notes = doc.getString("notes"),
+                            itemsSummary = doc.getString("itemsSummary"),
+                            imageUri = doc.getString("imageUrl")
+                                ?: doc.getString("originalImageUrl")
+                                ?: doc.getString("imageUri")
+                                ?: doc.getString("imagePath")
+                                ?: "",
+                            imageLocalPath = null,
+                            ocrStatus = doc.getString("ocrStatus"),
+                            ocrError = doc.getString("ocrError"),
+                            imageHash = doc.getString("imageHash"),
+                            metadataHash = doc.getString("metadataHash"),
+                            synced = true,
+                            syncAttempts = 0,
+                            lastSyncAttempt = null,
+                            syncError = null,
+                            createdAt = (doc.get("createdAt") as? Timestamp)?.toDate() ?: date,
+                            updatedAt = (doc.get("updatedAt") as? Timestamp)?.toDate() ?: date,
+                            userId = (doc.getString("userId") ?: doc.getString("uploadedBy") ?: userId)
+                        )
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Error parsing legacy invoice doc: ${doc.id}", e)
+                        null
+                    }
+                }?.sortedByDescending { it.date } ?: emptyList()
+
+                Log.d(TAG, "📊 Received ${invoices.size} legacy invoices (last 12 months)")
+                trySend(invoices)
+            }
+
+        awaitClose {
+            Log.d(TAG, "🔌 Closing legacy invoices listener")
+            listener.remove()
+        }
+    }
+
+    /**
      * Observe all invoices (merged from local Room + Firestore real-time).
      */
     fun observeAllInvoices(userId: String): Flow<List<LocalInvoice>> {
-        return combine(
-            invoiceDao.getAllByUser(userId),
-            observeInvoicesFromFirestore(userId)
-        ) { localInvoices, remoteInvoices ->
-            Log.d(TAG, "🔄 Merging local (${localInvoices.size}) + remote (${remoteInvoices.size})")
-            
-            // Create map of remote invoices by ID
-            val remoteMap = remoteInvoices.associateBy { it.id }
-            
-            // Get local unsynced invoices
-            val localUnsyncedMap = localInvoices
-                .filter { !it.synced }
-                .associateBy { it.id }
-            
-            // Merge: Remote wins for conflicts, keep local-only unsynced
-            val mergedMap = mutableMapOf<String, LocalInvoice>()
-            
-            // Add all remote (they are source of truth for synced data)
-            mergedMap.putAll(remoteMap)
-            
-            // Add local unsynced that aren't in remote
-            localUnsyncedMap.forEach { (id, invoice) ->
-                if (!mergedMap.containsKey(id)) {
-                    mergedMap[id] = invoice
+        val localFlow = invoiceDao.getAllByUser(userId)
+        val remoteUserFlow = observeInvoicesFromFirestore(userId)
+        val legacyFlow = observeLegacyInvoicesFromTopLevel(userId)
+
+        return combine(localFlow, remoteUserFlow, legacyFlow) { localInvoices, remoteUserInvoices, legacyInvoices ->
+            Log.d(TAG, "🔄 Merging local (${localInvoices.size}) + remoteUser (${remoteUserInvoices.size}) + legacy (${legacyInvoices.size})")
+
+            // Build map from user subcollection invoices (source of truth for cloud)
+            val mergedById = remoteUserInvoices.associateBy { it.id }.toMutableMap()
+
+            // Bring in legacy invoices not present in user subcollection, using metadataHash or strong heuristics to avoid duplicates
+            legacyInvoices.forEach { legacy ->
+                val duplicateExists = remoteUserInvoices.any { userInv ->
+                    val mhMatch = !legacy.metadataHash.isNullOrBlank() && legacy.metadataHash == userInv.metadataHash
+                    val nrMatch = !legacy.invoiceNumber.isNullOrBlank() && legacy.invoiceNumber == userInv.invoiceNumber
+                    val amtMatch = kotlin.math.abs(legacy.totalAmount - userInv.totalAmount) < 0.5
+                    val dateMatch = kotlin.math.abs(legacy.date.time - userInv.date.time) < (48L * 60L * 60L * 1000L) // within 2 days
+                    mhMatch || (nrMatch && amtMatch && dateMatch)
+                }
+                if (!duplicateExists) {
+                    mergedById["legacy_${legacy.id}"] = legacy // distinct key to avoid collision
                 }
             }
-            
-            val result = mergedMap.values
-                .sortedByDescending { it.date }
-            
-            Log.d(TAG, "✅ Merged result: ${result.size} invoices")
+
+            // Add local unsynced invoices (not yet in cloud by ID)
+            localInvoices.filter { !it.synced }.forEach { local ->
+                if (!mergedById.containsKey(local.id)) {
+                    mergedById[local.id] = local
+                }
+            }
+
+            val result = mergedById.values.sortedByDescending { it.date }
+            Log.d(TAG, "✅ Merged result: ${result.size} invoices (including legacy last 12 months)")
             result
         }
     }

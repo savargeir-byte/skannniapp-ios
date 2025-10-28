@@ -2,6 +2,7 @@ package `is`.iceveflausnir.skanniapp.firebase
 
 import android.util.Log
 import `is`.iceveflausnir.skanniapp.BuildConfig
+import android.content.Context
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
@@ -21,6 +22,7 @@ import java.io.File
 import android.net.Uri
 import java.text.SimpleDateFormat
 import java.util.*
+import `is`.iceveflausnir.skanniapp.utils.ImageCompressor
 
 /**
  * Firebase Cloud Data Service
@@ -35,7 +37,7 @@ import java.util.*
  *     ├── imagePath, ocrText
  *     └── timestamps/createdAt, updatedAt
  */
-class FirebaseDataService {
+class FirebaseDataService(private val appContext: Context) {
     private val firestore = FirebaseFirestore.getInstance()
     private val storage = FirebaseStorage.getInstance()
     private val auth = FirebaseAuth.getInstance()
@@ -51,6 +53,42 @@ class FirebaseDataService {
         private const val USERS_COLLECTION = "users"
         private const val INVOICES_COLLECTION = "invoices"
         private const val TIMESTAMPS_FIELD = "timestamps"
+    }
+
+    /**
+     * Backfill fix: some documents may have imagePath stored as gs:// while the dashboard expects
+     * an HTTPS URL in imagePath. If imageUrl/originalImageUrl exists, copy it into imagePath.
+     * Returns the number of documents updated.
+     */
+    suspend fun backfillImagePathCompatibility(): Result<Int> {
+        return try {
+            val invoicesCollection = getUserInvoicesCollection()
+                ?: return Result.failure(Exception("User not authenticated"))
+
+            val snap = invoicesCollection.get().await()
+            var updates = 0
+            for (doc in snap.documents) {
+                val imagePath = doc.getString("imagePath") ?: ""
+                val imageUrl = (doc.getString("imageUrl") ?: doc.getString("originalImageUrl") ?: "").trim()
+                if ((imagePath.isBlank() || imagePath.startsWith("gs://")) && imageUrl.isNotBlank()) {
+                    try {
+                        invoicesCollection.document(doc.id)
+                            .update(mapOf(
+                                "imagePath" to imageUrl
+                            ))
+                            .await()
+                        updates++
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Failed to backfill imagePath for ${doc.id}", e)
+                    }
+                }
+            }
+            Log.i(TAG, "Backfill complete. Updated $updates documents with HTTPS imagePath")
+            Result.success(updates)
+        } catch (e: Exception) {
+            Log.e(TAG, "Backfill failure", e)
+            Result.failure(e)
+        }
     }
 
     /**
@@ -211,7 +249,11 @@ class FirebaseDataService {
                         .parse(invoice.date) ?: Date()
                 ),
                 "vendor" to invoice.vendor,
-                "imagePath" to (finalImageUrl ?: ""),  // Use uploaded URL or empty string
+                // Image fields: write HTTPS URL in imagePath for dashboard compatibility
+                // and also provide imageUrl/originalImageUrl
+                "imagePath" to (finalImageUrl ?: ""),
+                "imageUrl" to (finalImageUrl ?: ""),
+                "originalImageUrl" to (finalImageUrl ?: ""),
                 "ocrText" to (invoice.ocrText ?: ""),
                 TIMESTAMPS_FIELD to mapOf(
                     "createdAt" to com.google.firebase.Timestamp.now(),
@@ -371,11 +413,10 @@ class FirebaseDataService {
             val userId = getCurrentUserId()
                 ?: return Result.failure(Exception("User not authenticated"))
 
+            // Upload under top-level 'receipts' for compatibility with management web
             val storageRef = storage.reference
-                .child("users")
-                .child(userId)
-                .child("invoices")
-                .child("invoice_${invoiceId}_${System.currentTimeMillis()}.jpg")
+                .child("receipts")
+                .child("receipt_${invoiceId}_${System.currentTimeMillis()}.jpg")
 
             // Support both file:// and content:// URIs captured by CameraX / system pickers
             val srcUri = try { Uri.parse(localImagePath) } catch (e: Exception) { null }
@@ -392,15 +433,9 @@ class FirebaseDataService {
                 return Result.failure(Exception("Invalid image URI: $localImagePath"))
             }
 
-            // If it's a file:// URI, sanity check existence to provide clearer error
-            if ("file".equals(effectiveUri.scheme, true)) {
-                val f = File(effectiveUri.path ?: "")
-                if (!f.exists()) {
-                    return Result.failure(Exception("Image file not found: ${effectiveUri.path}"))
-                }
-            }
-
-            val uploadTask = storageRef.putFile(effectiveUri).await()
+            // Compress image before upload (smaller storage + faster download)
+            val compressed = ImageCompressor.compressFromUri(appContext, effectiveUri, maxDim = 1600, quality = 80)
+            val uploadTask = storageRef.putBytes(compressed).await()
             val downloadUrl = uploadTask.storage.downloadUrl.await()
 
             Log.i(TAG, "Image uploaded successfully: ${downloadUrl}")
@@ -453,7 +488,9 @@ class FirebaseDataService {
      */
     private fun parseFirebaseInvoice(doc: DocumentSnapshot): FirebaseInvoice? {
         return try {
-            val timestamps = doc.get(TIMESTAMPS_FIELD) as? Map<String, com.google.firebase.Timestamp>
+            val timestampsRaw = doc.get(TIMESTAMPS_FIELD) as? Map<*, *>
+            val createdAtTs = timestampsRaw?.get("createdAt") as? com.google.firebase.Timestamp
+            val updatedAtTs = timestampsRaw?.get("updatedAt") as? com.google.firebase.Timestamp
             
             FirebaseInvoice(
                 documentId = doc.id,
@@ -463,8 +500,8 @@ class FirebaseDataService {
                 vendor = doc.getString("vendor") ?: "",
                 imagePath = doc.getString("imagePath") ?: "",
                 ocrText = doc.getString("ocrText") ?: "",
-                createdAt = timestamps?.get("createdAt") ?: com.google.firebase.Timestamp.now(),
-                updatedAt = timestamps?.get("updatedAt") ?: com.google.firebase.Timestamp.now(),
+                createdAt = createdAtTs ?: com.google.firebase.Timestamp.now(),
+                updatedAt = updatedAtTs ?: com.google.firebase.Timestamp.now(),
                 localId = doc.getLong("localId"),
                 invoiceNumber = doc.getString("invoiceNumber"),
                 vat = doc.getDouble("vat") ?: 0.0,

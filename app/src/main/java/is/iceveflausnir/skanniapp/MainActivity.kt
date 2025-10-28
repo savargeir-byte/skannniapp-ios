@@ -59,7 +59,7 @@ import `is`.iceveflausnir.skanniapp.ui.components.DuplicateWarningDialog
 
 class MainActivity : ComponentActivity() {
     val invoiceStore by lazy { InvoiceStore(this) }
-    val firebaseData by lazy { FirebaseDataService() }
+    val firebaseData by lazy { FirebaseDataService(applicationContext) }
     val invoiceRepository by lazy { `is`.iceveflausnir.skanniapp.repository.InvoiceRepository(this) }
     
     companion object {
@@ -606,6 +606,15 @@ fun AppRoot() {
                                         val msg = probe.exceptionOrNull()?.message ?: "probe failed"
                                         Toast.makeText(activity, "Probe villa: $msg", Toast.LENGTH_LONG).show()
                                     }
+                                    // Optional: backfill imagePath for compatibility if needed
+                                    try {
+                                        val fixed = activity.firebaseData.backfillImagePathCompatibility()
+                                        fixed.onSuccess { count ->
+                                            if (count > 0) {
+                                                Toast.makeText(activity, "Lagaði $count myndaslóðir", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    } catch (_: Exception) { }
                                 } catch (_: Exception) {}
                                 val result = activity.firebaseData.performFullSync(notes)
                                 if (result.isSuccess) {

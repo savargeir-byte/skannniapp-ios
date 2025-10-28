@@ -73,6 +73,20 @@
 				"$f='C:\\Users\\Computer\\Documents\\GitHub\\SkanniApp\\app\\build_android3\\outputs\\apk\\debug'; if(!(Test-Path $f)){ $f='C:\\Users\\Computer\\Documents\\GitHub\\SkanniApp\\app\\build\\outputs\\apk\\debug' }; cd $f; python -m http.server 8089"
 			],
 			"isBackground": true
+		},
+		{
+			"label": "Assemble Debug APK",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy",
+				"Bypass",
+				"-Command",
+				".\\gradlew.bat --no-daemon assembleDebug -x test"
+			],
+			"isBackground": false,
+			"group": "build"
 		}
 	]
 }

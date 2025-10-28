@@ -65,6 +65,8 @@ class FirebaseAuthService(private val context: Context) {
             if (user != null) {
                 Log.i("FirebaseAuth", "Google sign-in successful for user: ${user.email}")
                 Log.d("FirebaseAuth", "User ID: ${user.uid}, Display Name: ${user.displayName}")
+                // Log login attempt to Firestore
+                try { LoginAttemptLogger.log(user, platform = "android") } catch (_: Throwable) {}
                 Result.success(user)
             } else {
                 val error = "Google sign-in failed: No user returned"
@@ -92,6 +94,8 @@ class FirebaseAuthService(private val context: Context) {
             
             if (user != null) {
                 Log.i("FirebaseAuth", "Email sign-in successful for user: ${user.email}")
+                // Log login attempt to Firestore
+                try { LoginAttemptLogger.log(user, platform = "android") } catch (_: Throwable) {}
                 Result.success(user)
             } else {
                 val error = "Email sign-in failed: No user returned"
@@ -119,6 +123,8 @@ class FirebaseAuthService(private val context: Context) {
             
             if (user != null) {
                 Log.i("FirebaseAuth", "User created successfully: ${user.email}")
+                // Also log a first login attempt upon account creation
+                try { LoginAttemptLogger.log(user, platform = "android") } catch (_: Throwable) {}
                 Result.success(user)
             } else {
                 val error = "User creation failed: No user returned"
